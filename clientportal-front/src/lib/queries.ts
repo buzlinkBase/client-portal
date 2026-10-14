@@ -1,0 +1,169 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { bff, upload } from "./http";
+import type {
+  ClientBalance,
+  GuardDocument,
+  GuardRow,
+  ManpowerRequest,
+  MyRating,
+  Notice,
+  DisputeDetail,
+  DisputeSummary,
+  Statement,
+  DtrFilters,
+  DtrFlag,
+  DtrPage,
+  DtrPeriod,
+  HeadcountRow,
+  InvoiceDetail,
+  InvoicePage,
+  PaymentSummary,
+  InviteUserInput,
+  PermissionInfo,
+  PortalRole,
+  PortalSite,
+  PortalUser,
+  RoleInput,
+} from "./types";
+
+const keys = {
+  users: ["users"] as const,
+  roles: ["roles"] as const,
+  permissions: ["permissions"] as const,
+  sites: ["sites"] as const,
+};
+
+export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: () => bff<PortalUser[]>("users") });
+export const useRoles = () => useQuery({ queryKey: keys.roles, queryFn: () => bff<PortalRole[]>("roles") });
+export const usePermissionCatalog = () => useQuery({ queryKey: keys.permissions, queryFn: () => bff<PermissionInfo[]>("roles/permissions") });
+export const useSites = () => useQuery({ queryKey: keys.sites, queryFn: () => bff<PortalSite[]>("sites") });
+
+/** A mutation that refreshes the given cached lists when it succeeds. */
+function useAction<TArgs, TResult = unknown>(run: (args: TArgs) => Promise<TResult>, invalidate: readonly (readonly string[])[]) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: run,
+    onSuccess: () => Promise.all(invalidate.map((queryKey) => client.invalidateQueries({ queryKey }))),
+  });
+}
+
+/** Builds `?a=1&b=2` from the defined values only. */
+export function toQuery(params: Record<string, string | number | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export const useDtr = (filters: DtrFilters) =>
+  useQuery({
+    queryKey: ["dtr", filters],
+    queryFn: () => bff<DtrPage>(`dtr${toQuery({ ...filters })}`),
+    placeholderData: (previous) => previous,
+  });
+
+export const useHeadcount = (filters: Pick<DtrFilters, "from" | "to" | "siteId">) =>
+  useQuery({ queryKey: ["headcount", filters], queryFn: () => bff<HeadcountRow[]>(`dtr/headcount${toQuery({ ...filters })}`) });
+
+export const usePeriods = () => useQuery({ queryKey: ["dtr-periods"], queryFn: () => bff<DtrPeriod[]>("dtr-periods") });
+
+export const useSignOff = () => useAction((id: string) => bff<DtrPeriod>(`dtr-periods/${id}/sign-off`, { method: "POST" }), [["dtr-periods"], ["dtr"]]);
+
+export const useAddFlag = () =>
+  useAction((v: { id: string; comment: string }) => bff<DtrFlag>(`dtr/${v.id}/flags`, { method: "POST", json: { comment: v.comment } }), [["dtr"]]);
+
+export const useInvoices = (page: number) =>
+  useQuery({ queryKey: ["invoices", page], queryFn: () => bff<InvoicePage>(`portal/invoices${toQuery({ page, pageSize: 20 })}`), placeholderData: (previous) => previous });
+
+export const useInvoice = (id: string) => useQuery({ queryKey: ["invoice", id], queryFn: () => bff<InvoiceDetail>(`portal/invoices/${id}`) });
+
+export const useBalance = () => useQuery({ queryKey: ["balance"], queryFn: () => bff<ClientBalance>("portal/balance") });
+
+export const useMyPayments = () => useQuery({ queryKey: ["payments"], queryFn: () => bff<PaymentSummary[]>("payments/mine") });
+
+export const useSubmitProof = () =>
+  useAction((form: FormData) => upload<PaymentSummary>("/api/upload/payment-proof", form), [["payments"], ["invoices"], ["invoice"], ["balance"]]);
+
+export const useGuardRows = () => useQuery({ queryKey: ["vault-guards"], queryFn: () => bff<GuardRow[]>("vault/guards") });
+
+export const useGuardDocuments = (guardId: string | null) =>
+  useQuery({ queryKey: ["vault-documents", guardId], queryFn: () => bff<GuardDocument[]>(`vault/documents${toQuery({ guardId: guardId ?? undefined })}`), enabled: !!guardId });
+
+export const useNotices = () => useQuery({ queryKey: ["notices"], queryFn: () => bff<Notice[]>("notices") });
+
+export const useMyRatings = () => useQuery({ queryKey: ["my-ratings"], queryFn: () => bff<MyRating[]>("ratings/mine") });
+
+export const useSubmitRating = () =>
+  useAction(
+    (v: { siteId: string | null; guardId: string | null; stars: number; comment: string | null }) => bff<MyRating>("ratings", { method: "POST", json: v }),
+    [["my-ratings"]],
+  );
+
+export const useManpower = () => useQuery({ queryKey: ["manpower"], queryFn: () => bff<ManpowerRequest[]>("manpower") });
+
+export const useCreateManpower = () =>
+  useAction(
+    (v: {
+      kind: string;
+      siteId: string;
+      fromDate: string;
+      toDate: string;
+      startTime: string | null;
+      endTime: string | null;
+      guardsNeeded: number;
+      permanent: boolean;
+      reason: string;
+      details: string | null;
+    }) => bff<ManpowerRequest>("manpower", { method: "POST", json: v }),
+    [["manpower"]],
+  );
+
+export const useCancelManpower = () => useAction((id: string) => bff<ManpowerRequest>(`manpower/${id}/cancel`, { method: "POST" }), [["manpower"]]);
+
+export const useDisputes = () => useQuery({ queryKey: ["disputes"], queryFn: () => bff<DisputeSummary[]>("disputes") });
+
+export const useDispute = (id: string | null) =>
+  useQuery({ queryKey: ["dispute", id], queryFn: () => bff<DisputeDetail>(`disputes/${id}`), enabled: !!id });
+
+export const useCreateDispute = () =>
+  useAction(
+    (v: { invoiceId: string; invoiceLineId: string | null; amount: number; reason: string }) =>
+      bff<DisputeDetail>("disputes", { method: "POST", json: v }),
+    [["disputes"], ["invoice"]],
+  );
+
+export const useCommentDispute = () =>
+  useAction((v: { id: string; body: string }) => bff<DisputeDetail>(`disputes/${v.id}/comments`, { method: "POST", json: { body: v.body } }), [["dispute"], ["disputes"]]);
+
+export const useStatement = (from: string, to: string) =>
+  useQuery({ queryKey: ["statement", from, to], queryFn: () => bff<Statement>(`statements${toQuery({ from, to })}`) });
+
+export const useInviteUser = () =>
+  useAction((input: InviteUserInput) => bff<PortalUser>("users/invite", { method: "POST", json: input }), [keys.users]);
+
+export const useResendInvite = () => useAction((id: string) => bff(`users/${id}/resend-invite`, { method: "POST" }), [keys.users]);
+export const useRevokeInvite = () => useAction((id: string) => bff(`users/${id}/invite`, { method: "DELETE" }), [keys.users]);
+export const useResetAccess = () => useAction((id: string) => bff(`users/${id}/reset-access`, { method: "POST" }), [keys.users]);
+
+export const useAssignRoles = () =>
+  useAction((v: { id: string; roleIds: string[] }) => bff<PortalUser>(`users/${v.id}/roles`, { method: "PUT", json: { roleIds: v.roleIds } }), [keys.users]);
+
+export const useAssignSites = () =>
+  useAction((v: { id: string; siteIds: string[] }) => bff<PortalUser>(`users/${v.id}/sites`, { method: "PUT", json: { siteIds: v.siteIds } }), [keys.users]);
+
+export const useSetActive = () =>
+  useAction((v: { id: string; active: boolean }) => bff<PortalUser>(`users/${v.id}/active`, { method: "PUT", json: { active: v.active } }), [keys.users]);
+
+export const useSetAdmin = () =>
+  useAction((v: { id: string; isClientAdmin: boolean }) => bff<PortalUser>(`users/${v.id}/admin`, { method: "PUT", json: { isClientAdmin: v.isClientAdmin } }), [
+    keys.users,
+  ]);
+
+export const useCreateRole = () => useAction((input: RoleInput) => bff<PortalRole>("roles", { method: "POST", json: input }), [keys.roles]);
+export const useUpdateRole = () =>
+  useAction((v: { id: string; input: RoleInput }) => bff<PortalRole>(`roles/${v.id}`, { method: "PUT", json: v.input }), [keys.roles, keys.users]);
+export const useDeleteRole = () => useAction((id: string) => bff(`roles/${id}`, { method: "DELETE" }), [keys.roles]);

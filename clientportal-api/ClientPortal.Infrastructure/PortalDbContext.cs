@@ -1,0 +1,496 @@
+using ClientPortal.Core.Abstractions;
+using ClientPortal.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace ClientPortal.Infrastructure;
+
+public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbContext(options), IPortalDb
+{
+    public DbSet<Client> Clients => Set<Client>();
+    public DbSet<Site> Sites => Set<Site>();
+    public DbSet<ModuleSwitch> ModuleSwitches => Set<ModuleSwitch>();
+    public DbSet<ClientUser> Users => Set<ClientUser>();
+    public DbSet<ClientRole> Roles => Set<ClientRole>();
+    public DbSet<ClientRolePermission> RolePermissions => Set<ClientRolePermission>();
+    public DbSet<ClientUserRole> UserRoles => Set<ClientUserRole>();
+    public DbSet<UserSiteAssignment> UserSites => Set<UserSiteAssignment>();
+    public DbSet<ClientUserInvite> Invites => Set<ClientUserInvite>();
+    public DbSet<ActivityLog> Activity => Set<ActivityLog>();
+
+    public DbSet<IntegrationSource> IntegrationSources => Set<IntegrationSource>();
+    public DbSet<Post> Posts => Set<Post>();
+    public DbSet<Guard> Guards => Set<Guard>();
+    public DbSet<ScheduledShift> ScheduledShifts => Set<ScheduledShift>();
+    public DbSet<DtrRecord> DtrRecords => Set<DtrRecord>();
+    public DbSet<DtrPunch> DtrPunches => Set<DtrPunch>();
+    public DbSet<DtrAnomaly> DtrAnomalies => Set<DtrAnomaly>();
+    public DbSet<DtrPeriod> DtrPeriods => Set<DtrPeriod>();
+    public DbSet<DtrFlag> DtrFlags => Set<DtrFlag>();
+
+    public DbSet<ClientBillingProfile> BillingProfiles => Set<ClientBillingProfile>();
+    public DbSet<ContractRate> ContractRates => Set<ContractRate>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
+    public DbSet<InvoiceDtrSnapshot> InvoiceSnapshots => Set<InvoiceDtrSnapshot>();
+    public DbSet<InvoiceFileVersion> InvoiceFileVersions => Set<InvoiceFileVersion>();
+    public DbSet<InvoiceDelivery> InvoiceDeliveries => Set<InvoiceDelivery>();
+    public DbSet<InvoiceSequence> InvoiceSequences => Set<InvoiceSequence>();
+    public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
+
+    public DbSet<CollectionNote> CollectionNotes => Set<CollectionNote>();
+    public DbSet<ReminderLog> ReminderLogs => Set<ReminderLog>();
+    public DbSet<Dispute> Disputes => Set<Dispute>();
+    public DbSet<DisputeComment> DisputeComments => Set<DisputeComment>();
+    public DbSet<Memo> Memos => Set<Memo>();
+    public DbSet<Withholding2307> Withholding2307s => Set<Withholding2307>();
+
+    public DbSet<GuardDocument> GuardDocuments => Set<GuardDocument>();
+    public DbSet<Notice> Notices => Set<Notice>();
+    public DbSet<Rating> Ratings => Set<Rating>();
+    public DbSet<ManpowerRequest> ManpowerRequests => Set<ManpowerRequest>();
+
+    public DbSet<AgencySetting> AgencySettings => Set<AgencySetting>();
+    public DbSet<ExpiryAlertLog> ExpiryAlertLogs => Set<ExpiryAlertLog>();
+
+    public void ResetTracking() => ChangeTracker.Clear();
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        ConfigureBilling(b);
+
+        b.Entity<IntegrationSource>(e =>
+        {
+            e.ToTable("IntegrationSources");
+            e.HasIndex(x => x.KeyPrefix).IsUnique();
+            e.HasIndex(x => new { x.AgencyId, x.Name }).IsUnique();
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.KeyPrefix).HasMaxLength(16);
+            e.Property(x => x.KeyHash).HasMaxLength(64);
+        });
+
+        b.Entity<Post>(e =>
+        {
+            e.ToTable("Posts");
+            e.HasIndex(x => new { x.SiteId, x.Code }).IsUnique();
+            e.HasIndex(x => new { x.AgencyId, x.ExternalId });
+            e.Property(x => x.Code).HasMaxLength(40);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.ExternalId).HasMaxLength(100);
+        });
+
+        b.Entity<Guard>(e =>
+        {
+            e.ToTable("Guards");
+            e.HasIndex(x => new { x.ClientId, x.Code }).IsUnique();
+            e.HasIndex(x => new { x.AgencyId, x.ExternalId });
+            e.Property(x => x.Code).HasMaxLength(40);
+            e.Property(x => x.FullName).HasMaxLength(200);
+            e.Property(x => x.ExternalId).HasMaxLength(100);
+        });
+
+        b.Entity<ScheduledShift>(e =>
+        {
+            e.ToTable("ScheduledShifts");
+            e.HasIndex(x => new { x.PostId, x.WorkDate, x.ShiftName }).IsUnique();
+            e.HasIndex(x => new { x.ClientId, x.WorkDate });
+            e.Property(x => x.ShiftName).HasMaxLength(60);
+            e.Property(x => x.Source).HasMaxLength(100);
+        });
+
+        b.Entity<DtrRecord>(e =>
+        {
+            e.ToTable("DtrRecords");
+            e.HasIndex(x => new { x.AgencyId, x.Source, x.ExternalId }).IsUnique();
+            e.HasIndex(x => new { x.ClientId, x.WorkDate });
+            e.HasIndex(x => new { x.SiteId, x.WorkDate });
+            e.Property(x => x.ShiftName).HasMaxLength(60);
+            e.Property(x => x.Source).HasMaxLength(100);
+            e.Property(x => x.ExternalId).HasMaxLength(100);
+            e.Property(x => x.RegularHours).HasPrecision(8, 2);
+            e.Property(x => x.OvertimeHours).HasPrecision(8, 2);
+            e.Property(x => x.NightDiffHours).HasPrecision(8, 2);
+            e.Property(x => x.HolidayHours).HasPrecision(8, 2);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasMany(x => x.Punches).WithOne().HasForeignKey(p => p.DtrRecordId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(x => x.Anomalies).WithOne().HasForeignKey(p => p.DtrRecordId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<DtrPunch>(e =>
+        {
+            e.ToTable("DtrPunches");
+            e.Property(x => x.Kind).HasMaxLength(20);
+        });
+
+        b.Entity<DtrAnomaly>(e =>
+        {
+            e.ToTable("DtrAnomalies");
+            e.Property(x => x.Type).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.Detail).HasMaxLength(300);
+        });
+
+        b.Entity<DtrPeriod>(e =>
+        {
+            e.ToTable("DtrPeriods");
+            e.HasIndex(x => new { x.ClientId, x.From, x.To });
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.VerifiedBy).HasMaxLength(200);
+            e.Property(x => x.SignedOffBy).HasMaxLength(200);
+        });
+
+        b.Entity<DtrFlag>(e =>
+        {
+            e.ToTable("DtrFlags");
+            e.HasIndex(x => x.DtrRecordId);
+            e.Property(x => x.UserName).HasMaxLength(200);
+            e.Property(x => x.Comment).HasMaxLength(1000);
+        });
+
+        b.Entity<Client>(e =>
+        {
+            e.ToTable("Clients");
+            e.HasIndex(x => new { x.AgencyId, x.Code }).IsUnique();
+            e.Property(x => x.Code).HasMaxLength(40);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.ExternalId).HasMaxLength(100);
+        });
+
+        b.Entity<Site>(e =>
+        {
+            e.ToTable("Sites");
+            e.HasIndex(x => new { x.ClientId, x.Code }).IsUnique();
+            e.HasIndex(x => new { x.AgencyId, x.ExternalId });
+            e.Property(x => x.Code).HasMaxLength(40);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.ExternalId).HasMaxLength(100);
+        });
+
+        b.Entity<ModuleSwitch>(e =>
+        {
+            e.ToTable("ModuleSwitches");
+            e.HasIndex(x => new { x.ClientId, x.Module }).IsUnique();
+            e.Property(x => x.Module).HasConversion<string>().HasMaxLength(40);
+        });
+
+        b.Entity<ClientUser>(e =>
+        {
+            e.ToTable("ClientUsers");
+            e.HasIndex(x => x.Email).IsUnique();
+            e.HasIndex(x => x.ClientId);
+            e.Property(x => x.Email).HasMaxLength(254);
+            e.Property(x => x.FullName).HasMaxLength(200);
+            e.HasIndex(x => x.AuthUserId);
+            e.Property(x => x.InvitedBy).HasMaxLength(200);
+        });
+
+        b.Entity<ClientRole>(e =>
+        {
+            e.ToTable("ClientRoles");
+            e.HasIndex(x => new { x.ClientId, x.Name }).IsUnique();
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Description).HasMaxLength(300);
+            e.HasMany(x => x.Permissions).WithOne().HasForeignKey(p => p.RoleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ClientRolePermission>(e =>
+        {
+            e.ToTable("ClientRolePermissions");
+            e.HasIndex(x => new { x.RoleId, x.Permission }).IsUnique();
+            e.Property(x => x.Permission).HasMaxLength(80);
+        });
+
+        b.Entity<ClientUserRole>(e =>
+        {
+            e.ToTable("ClientUserRoles");
+            e.HasIndex(x => new { x.UserId, x.RoleId }).IsUnique();
+        });
+
+        b.Entity<UserSiteAssignment>(e =>
+        {
+            e.ToTable("UserSiteAssignments");
+            e.HasIndex(x => new { x.UserId, x.SiteId }).IsUnique();
+        });
+
+        b.Entity<ClientUserInvite>(e =>
+        {
+            e.ToTable("ClientUserInvites");
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.HasIndex(x => x.UserId);
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.Property(x => x.InvitedBy).HasMaxLength(200);
+        });
+
+        b.Entity<ActivityLog>(e =>
+        {
+            e.ToTable("ActivityLogs");
+            e.HasIndex(x => new { x.ClientId, x.At });
+            e.HasIndex(x => x.EntityId);
+            e.Property(x => x.Action).HasMaxLength(60);
+            e.Property(x => x.ActorName).HasMaxLength(200);
+            e.Property(x => x.Entity).HasMaxLength(60);
+            e.Property(x => x.Detail).HasMaxLength(500);
+            e.Property(x => x.Ip).HasMaxLength(64);
+        });
+    }
+
+    private static void ConfigureBilling(ModelBuilder b)
+    {
+        b.Entity<ClientBillingProfile>(e =>
+        {
+            e.ToTable("ClientBillingProfiles");
+            e.HasIndex(x => x.ClientId).IsUnique();
+            e.Property(x => x.LegalName).HasMaxLength(200);
+            e.Property(x => x.Address).HasMaxLength(400);
+            e.Property(x => x.Tin).HasMaxLength(40);
+            e.Property(x => x.BillingEmails).HasMaxLength(1000);
+            e.Property(x => x.PaymentInstructions).HasMaxLength(2000);
+            e.Property(x => x.Cycle).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.DefaultSource).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.DefaultDelivery).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.VatRate).HasPrecision(6, 4);
+            e.Property(x => x.WithholdingRate).HasPrecision(6, 4);
+            e.Property(x => x.OvertimeMultiplier).HasPrecision(6, 4);
+            e.Property(x => x.NightDiffPremium).HasPrecision(6, 4);
+            e.Property(x => x.HolidayPremium).HasPrecision(6, 4);
+        });
+
+        b.Entity<ContractRate>(e =>
+        {
+            e.ToTable("ContractRates");
+            e.HasIndex(x => new { x.ClientId, x.SiteId, x.EffectiveFrom });
+            e.Property(x => x.ShiftName).HasMaxLength(60);
+            e.Property(x => x.Unit).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Amount).HasPrecision(14, 4);
+            e.Property(x => x.HoursPerDay).HasPrecision(6, 2);
+            e.Property(x => x.DaysPerMonth).HasPrecision(6, 2);
+        });
+
+        b.Entity<Invoice>(e =>
+        {
+            e.ToTable("Invoices");
+            e.HasIndex(x => new { x.AgencyId, x.Number }).IsUnique();
+            e.HasIndex(x => new { x.AgencyId, x.ExternalSource, x.ExternalId }).IsUnique();
+            e.HasIndex(x => new { x.ClientId, x.Status });
+            e.Property(x => x.Number).HasMaxLength(60);
+            e.Property(x => x.Source).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.PaymentStatus).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Delivery).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Subtotal).HasPrecision(16, 2);
+            e.Property(x => x.VatAmount).HasPrecision(16, 2);
+            e.Property(x => x.Total).HasPrecision(16, 2);
+            e.Property(x => x.WithholdingExpected).HasPrecision(16, 2);
+            e.Property(x => x.AmountPaid).HasPrecision(16, 2);
+            e.Property(x => x.MemoTotal).HasPrecision(16, 2);
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.FileKey).HasMaxLength(300);
+            e.Property(x => x.FileName).HasMaxLength(260);
+            e.Property(x => x.FileContentType).HasMaxLength(100);
+            e.Property(x => x.ExternalSource).HasMaxLength(100);
+            e.Property(x => x.ExternalId).HasMaxLength(100);
+            e.Property(x => x.VoidReason).HasMaxLength(500);
+            e.Property(x => x.CreatedBy).HasMaxLength(200);
+            e.Property(x => x.SubmittedBy).HasMaxLength(200);
+            e.Property(x => x.ApprovedBy).HasMaxLength(200);
+            e.Property(x => x.IssuedBy).HasMaxLength(200);
+            e.Property(x => x.VoidedBy).HasMaxLength(200);
+            e.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.InvoiceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<InvoiceLine>(e =>
+        {
+            e.ToTable("InvoiceLines");
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Description).HasMaxLength(300);
+            e.Property(x => x.ShiftName).HasMaxLength(60);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.Quantity).HasPrecision(12, 2);
+            e.Property(x => x.UnitRate).HasPrecision(14, 4);
+            e.Property(x => x.Amount).HasPrecision(16, 2);
+        });
+
+        b.Entity<InvoiceDtrSnapshot>(e =>
+        {
+            e.ToTable("InvoiceDtrSnapshots");
+            e.HasIndex(x => x.InvoiceId).IsUnique();
+        });
+
+        b.Entity<InvoiceFileVersion>(e =>
+        {
+            e.ToTable("InvoiceFileVersions");
+            e.HasIndex(x => x.InvoiceId);
+            e.Property(x => x.FileKey).HasMaxLength(300);
+            e.Property(x => x.FileName).HasMaxLength(260);
+            e.Property(x => x.ReplacedBy).HasMaxLength(200);
+        });
+
+        b.Entity<InvoiceDelivery>(e =>
+        {
+            e.ToTable("InvoiceDeliveries");
+            e.HasIndex(x => x.InvoiceId);
+            e.Property(x => x.ToEmails).HasMaxLength(1000);
+            e.Property(x => x.Error).HasMaxLength(500);
+            e.Property(x => x.SentBy).HasMaxLength(200);
+        });
+
+        b.Entity<InvoiceSequence>(e =>
+        {
+            e.ToTable("InvoiceSequences");
+            e.HasIndex(x => new { x.AgencyId, x.Prefix, x.Year }).IsUnique();
+            e.Property(x => x.Prefix).HasMaxLength(20);
+        });
+
+        b.Entity<Payment>(e =>
+        {
+            e.ToTable("Payments");
+            e.HasIndex(x => new { x.ClientId, x.PaymentDate });
+            e.Property(x => x.Amount).HasPrecision(16, 2);
+            e.Property(x => x.Method).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.CheckStatus).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Reference).HasMaxLength(100);
+            e.Property(x => x.SubmittedBy).HasMaxLength(200);
+            e.Property(x => x.ProofKey).HasMaxLength(300);
+            e.Property(x => x.ProofFileName).HasMaxLength(260);
+            e.Property(x => x.ProofContentType).HasMaxLength(100);
+            e.Property(x => x.CheckNumber).HasMaxLength(60);
+            e.Property(x => x.CheckBank).HasMaxLength(100);
+            e.Property(x => x.ReceiptNumber).HasMaxLength(60);
+            e.Property(x => x.ReviewedBy).HasMaxLength(200);
+            e.Property(x => x.RejectReason).HasMaxLength(500);
+            e.Property(x => x.Notes).HasMaxLength(1000);
+        });
+
+        b.Entity<PaymentAllocation>(e =>
+        {
+            e.ToTable("PaymentAllocations");
+            e.HasIndex(x => x.PaymentId);
+            e.HasIndex(x => x.InvoiceId);
+            e.Property(x => x.Amount).HasPrecision(16, 2);
+        });
+
+        b.Entity<GuardDocument>(e =>
+        {
+            e.ToTable("GuardDocuments");
+            e.HasIndex(x => x.GuardId);
+            e.HasIndex(x => new { x.AgencyId, x.ExpiresOn });
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Number).HasMaxLength(100);
+            e.Property(x => x.FileKey).HasMaxLength(300);
+            e.Property(x => x.FileName).HasMaxLength(260);
+            e.Property(x => x.FileContentType).HasMaxLength(100);
+            e.Property(x => x.UploadedBy).HasMaxLength(200);
+        });
+
+        b.Entity<AgencySetting>(e =>
+        {
+            e.ToTable("AgencySettings");
+            e.HasIndex(x => x.AgencyId).IsUnique();
+            e.Property(x => x.VaultAlertEmails).HasMaxLength(1000);
+        });
+
+        b.Entity<ExpiryAlertLog>(e =>
+        {
+            e.ToTable("ExpiryAlertLogs");
+            e.HasIndex(x => new { x.DocumentId, x.ThresholdDays }).IsUnique();
+        });
+
+        b.Entity<Notice>(e =>
+        {
+            e.ToTable("Notices");
+            e.HasIndex(x => new { x.AgencyId, x.PublishAt });
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Body).HasMaxLength(8000);
+            e.Property(x => x.CreatedBy).HasMaxLength(200);
+        });
+
+        b.Entity<Rating>(e =>
+        {
+            e.ToTable("Ratings");
+            e.HasIndex(x => new { x.ClientId, x.Period });
+            e.HasIndex(x => new { x.UserId, x.SiteId, x.GuardId, x.Period });
+            e.Property(x => x.Period).HasMaxLength(7);
+            e.Property(x => x.Comment).HasMaxLength(1000);
+            e.Property(x => x.UserName).HasMaxLength(200);
+        });
+
+        b.Entity<ManpowerRequest>(e =>
+        {
+            e.ToTable("ManpowerRequests");
+            e.HasIndex(x => new { x.ClientId, x.Status });
+            e.HasIndex(x => new { x.AgencyId, x.Status, x.DispatchedAt });
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Reason).HasMaxLength(1000);
+            e.Property(x => x.Details).HasMaxLength(2000);
+            e.Property(x => x.RaisedBy).HasMaxLength(200);
+            e.Property(x => x.DecisionNote).HasMaxLength(1000);
+            e.Property(x => x.DecidedBy).HasMaxLength(200);
+        });
+
+        b.Entity<CollectionNote>(e =>
+        {
+            e.ToTable("CollectionNotes");
+            e.HasIndex(x => x.InvoiceId);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Contact).HasMaxLength(200);
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.Property(x => x.By).HasMaxLength(200);
+        });
+
+        b.Entity<ReminderLog>(e =>
+        {
+            e.ToTable("ReminderLogs");
+            e.HasIndex(x => new { x.InvoiceId, x.OffsetDays }).IsUnique();
+            e.Property(x => x.Error).HasMaxLength(500);
+        });
+
+        b.Entity<Dispute>(e =>
+        {
+            e.ToTable("Disputes");
+            e.HasIndex(x => new { x.ClientId, x.Status });
+            e.HasIndex(x => x.InvoiceId);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.DisputedAmount).HasPrecision(16, 2);
+            e.Property(x => x.Reason).HasMaxLength(2000);
+            e.Property(x => x.Outcome).HasMaxLength(2000);
+            e.Property(x => x.RaisedBy).HasMaxLength(200);
+            e.Property(x => x.ResolvedBy).HasMaxLength(200);
+        });
+
+        b.Entity<DisputeComment>(e =>
+        {
+            e.ToTable("DisputeComments");
+            e.HasIndex(x => x.DisputeId);
+            e.Property(x => x.Author).HasMaxLength(200);
+            e.Property(x => x.Body).HasMaxLength(2000);
+        });
+
+        b.Entity<Memo>(e =>
+        {
+            e.ToTable("Memos");
+            e.HasIndex(x => new { x.AgencyId, x.Number }).IsUnique();
+            e.HasIndex(x => x.InvoiceId);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Number).HasMaxLength(60);
+            e.Property(x => x.Subtotal).HasPrecision(16, 2);
+            e.Property(x => x.VatAmount).HasPrecision(16, 2);
+            e.Property(x => x.Total).HasPrecision(16, 2);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.CreatedBy).HasMaxLength(200);
+        });
+
+        b.Entity<Withholding2307>(e =>
+        {
+            e.ToTable("Withholding2307s");
+            e.HasIndex(x => x.InvoiceId);
+            e.Property(x => x.AmountWithheld).HasPrecision(16, 2);
+            e.Property(x => x.Reference).HasMaxLength(100);
+            e.Property(x => x.FileKey).HasMaxLength(300);
+            e.Property(x => x.FileName).HasMaxLength(260);
+            e.Property(x => x.FileContentType).HasMaxLength(100);
+            e.Property(x => x.UploadedBy).HasMaxLength(200);
+        });
+    }
+}
