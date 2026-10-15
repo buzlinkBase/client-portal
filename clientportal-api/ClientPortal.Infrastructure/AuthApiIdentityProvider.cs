@@ -59,54 +59,6 @@ public sealed class AuthApiIdentityProvider(HttpClient http, IOptions<ClientAuth
         if (address.Current is { Length: > 0 } clientAddress)
             request.Headers.Add("X-Portal-Client-Ip", clientAddress);
 
-        HttpResponseMessage response;
-        try
-        {
-            response = await http.SendAsync(request, ct);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "AuthApi {Path} could not be reached", path);
-            throw new PortalException(Unavailable, 503);
-        }
-
-        using (response)
-        {
-            var text = await response.Content.ReadAsStringAsync(ct);
-            JsonElement root = default;
-            try
-            {
-                if (!string.IsNullOrWhiteSpace(text))
-                    root = JsonDocument.Parse(text).RootElement.Clone();
-            }
-            catch (JsonException)
-            {
-                // Not our envelope (a proxy error page, say): handled by the status below.
-            }
-
-            if (response.IsSuccessStatusCode)
-            {
-                if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object)
-                    return data;
-                return JsonDocument.Parse("{}").RootElement.Clone();
-            }
-
-            var status = (int)response.StatusCode;
-            if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
-                throw new PortalException(ReasonOf(root) ?? "Request refused.", status);
-
-            logger.LogWarning("AuthApi {Path} answered {Status}", path, status);
-            throw new PortalException(Unavailable, 503);
-        }
-    }
-
-    private static string? ReasonOf(JsonElement root)
-    {
-        if (root.ValueKind != JsonValueKind.Object)
-            return null;
-        if (root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
-            && data.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.String)
-            return detail.GetString();
-        return root.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String ? message.GetString() : null;
+        return await ServiceCall.SendAsync(http, request, logger, $"AuthApi {path}", Unavailable, ServiceCall.Refusals, ct);
     }
 }

@@ -14,12 +14,16 @@ public static class DependencyInjection
     {
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IPermissionResolver, PermissionResolver>();
+        // What Tenant Service said a person may do, kept for seconds (see ClientAccessCache); one for the whole process.
+        services.AddMemoryCache();
+        services.AddSingleton<ClientAccessCache>();
+        services.AddScoped<IClientAccessResolver, ClientAccessResolver>();
         services.AddScoped<IActivityRecorder, ActivityRecorder>();
-        services.AddScoped<IInviteIssuer, InviteIssuer>();
         services.AddScoped<IClientAuthService, ClientAuthService>();
         services.AddScoped<IClientUserService, ClientUserService>();
         services.AddScoped<IClientRoleService, ClientRoleService>();
         services.AddScoped<IAgencyClientService, AgencyClientService>();
+        services.AddScoped<IAccessMigrationService, AccessMigrationService>();
         services.AddScoped<IIngestionService, IngestionService>();
         services.AddScoped<IIntegrationSourceService, IntegrationSourceService>();
         services.AddScoped<IDtrQueryService, DtrQueryService>();

@@ -18,7 +18,8 @@ public interface IAgencyClientService
 }
 
 /// <summary>Agency-side administration of client companies: creation, module switches and sites.</summary>
-public sealed class AgencyClientService(IPortalDb db, IInviteIssuer invites, IActivityRecorder activity, TimeProvider clock) : IAgencyClientService
+public sealed class AgencyClientService(
+    IPortalDb db, ITenantAccess tenant, IInvitations invitations, ClientAccessCache cache, IActivityRecorder activity, TimeProvider clock) : IAgencyClientService
 {
     public async Task<IReadOnlyList<ClientDto>> ListAsync(Actor actor, CancellationToken ct = default)
     {
@@ -37,25 +38,37 @@ public sealed class AgencyClientService(IPortalDb db, IInviteIssuer invites, IAc
             throw new PortalException("Code, name and the first admin's name and email are required.");
         if (await db.Clients.AnyAsync(c => c.AgencyId == actor.AgencyId && c.Code == code, ct))
             throw new PortalException("A client with this code already exists.", 409);
-        if (await db.Users.AnyAsync(u => u.Email == adminEmail, ct))
-            throw new PortalException("A user with this email already exists.", 409);
 
         var now = clock.GetUtcNow().UtcDateTime;
         var client = new Client { AgencyId = actor.AgencyId, Code = code, Name = name, ExternalId = request.ExternalId, CreatedAt = now, UpdatedAt = now };
         db.Clients.Add(client);
 
         ClientProvisioner.Seed(db, client, request.EnabledModules, now);
-
-        var admin = new ClientUser
-        {
-            AgencyId = actor.AgencyId, ClientId = client.Id, Email = adminEmail, FullName = request.AdminName.Trim(),
-            IsClientAdmin = true, InvitedBy = actor.Name, CreatedAt = now, UpdatedAt = now,
-        };
-        db.Users.Add(admin);
         activity.Record(actor.AgencyId, client.Id, actor.UserId, "client.created", "client", $"{code} {name}");
         await db.SaveChangesAsync(ct);
 
-        await invites.IssueAsync(admin, actor.Name, isReset: false, ct);
+        // The client must be known to Tenant Service before anyone can be given a role in it. The built-in roles (Client Admin among them)
+        // are Tenant Service's, the same for every client.
+        await tenant.UpsertClientAsync(client.AgencyId, client.Id, client.ExternalId, client.Name, client.IsActive, ct);
+        try
+        {
+            var adminRole = (await tenant.ListRolesAsync(actor.Account, client.Id, ct))
+                .FirstOrDefault(r => r.IsSystemRole && r.Name == TenantRoleNames.ClientAdmin)
+                ?? throw new PortalException("The Client Admin role is not available right now.", 503);
+            await invitations.InviteAsync(actor.Account, client.Id, adminEmail, request.AdminName.Trim(), [adminRole.Id], ct);
+        }
+        catch (PortalException ex)
+        {
+            throw new PortalException($"The client was created, but its first admin could not be invited: {ex.Message} Send the invitation again from the client's users.", ex.Status);
+        }
+
+        // The invited admin's row waits for them, so the user list shows who has been invited.
+        db.Users.Add(new ClientUser
+        {
+            AgencyId = actor.AgencyId, ClientId = client.Id, Email = adminEmail, FullName = request.AdminName.Trim(),
+            InvitedBy = actor.Name, CreatedAt = now, UpdatedAt = now,
+        });
+        await db.SaveChangesAsync(ct);
         return new ClientDto(client.Id, client.Code, client.Name, client.ExternalId, client.IsActive);
     }
 
@@ -68,6 +81,10 @@ public sealed class AgencyClientService(IPortalDb db, IInviteIssuer invites, IAc
         client.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         activity.Record(client.AgencyId, client.Id, actor.UserId, active ? "client.activated" : "client.deactivated", "client", client.Code);
         await db.SaveChangesAsync(ct);
+
+        // Tenant Service switches the client's people off with it, and a client that came from ingestion is introduced to it here at the latest.
+        await tenant.UpsertClientAsync(client.AgencyId, client.Id, client.ExternalId, client.Name, active, ct);
+        cache.InvalidateClient(client.Id);
         return new ClientDto(client.Id, client.Code, client.Name, client.ExternalId, client.IsActive);
     }
 

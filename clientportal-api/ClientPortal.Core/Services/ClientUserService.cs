@@ -1,10 +1,8 @@
-using System.Net;
 using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Models;
 using ClientPortal.Core.Security;
 using ClientPortal.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace ClientPortal.Core.Services;
 
@@ -34,47 +32,6 @@ public static class ClientScope
     }
 }
 
-/// <summary>Creates and emails single-use invite / password-reset links.</summary>
-public interface IInviteIssuer
-{
-    Task IssueAsync(ClientUser user, string? invitedBy, bool isReset, CancellationToken ct = default);
-}
-
-public sealed class InviteIssuer(IPortalDb db, IEmailSender email, IOptions<PortalSettings> options, TimeProvider clock) : IInviteIssuer
-{
-    private readonly PortalSettings _s = options.Value;
-
-    public async Task IssueAsync(ClientUser user, string? invitedBy, bool isReset, CancellationToken ct = default)
-    {
-        var now = clock.GetUtcNow().UtcDateTime;
-        var pending = await db.Invites.Where(i => i.UserId == user.Id && i.AcceptedAt == null && i.RevokedAt == null).ToListAsync(ct);
-        foreach (var old in pending)
-            old.RevokedAt = now;
-
-        var token = TokenHasher.NewToken();
-        db.Invites.Add(new ClientUserInvite
-        {
-            AgencyId = user.AgencyId,
-            ClientId = user.ClientId,
-            UserId = user.Id,
-            TokenHash = TokenHasher.Hash(token),
-            ExpiresAt = now.AddDays(_s.InviteExpiryDays),
-            InvitedBy = invitedBy,
-            CreatedAt = now,
-            UpdatedAt = now,
-        });
-        await db.SaveChangesAsync(ct);
-
-        var link = $"{_s.PortalBaseUrl.TrimEnd('/')}/accept-invite?token={token}";
-        var name = WebUtility.HtmlEncode(user.FullName);
-        var (subject, intro) = isReset
-            ? ("Reset your client portal password", "A password reset was requested for your client portal account.")
-            : ("You have been invited to the client portal", "You have been invited to the client portal.");
-        await email.SendAsync(user.Email, subject,
-            $"<p>Hello {name},</p><p>{intro} Use the link below to set your password. It expires in {_s.InviteExpiryDays} days and works once.</p><p><a href=\"{link}\">Set your password</a></p>", ct);
-    }
-}
-
 public interface IClientUserService
 {
     Task<IReadOnlyList<UserDto>> ListAsync(Actor actor, Guid? clientId, CancellationToken ct = default);
@@ -88,22 +45,44 @@ public interface IClientUserService
     Task ResetAccessAsync(Actor actor, Guid userId, CancellationToken ct = default);
 }
 
+/// <summary>
+/// A client's users. Who belongs and what roles they hold is Tenant Service's (and the portal asks it for everything); invitations are Auth
+/// Service's. What stays here is what is the portal's own: each person's row (their id across the portal's data) and the sites they may see.
+/// The rules that protect a client (it keeps a Client Admin, nobody edits themselves, nobody grants what they lack) are enforced where the
+/// roles live, so they hold however a change is made.
+///
+/// A person who has been invited but has not accepted yet is listed from their waiting invitation, and can be re-sent, revoked and given
+/// sites, but their roles are the invitation's: to change them, revoke and invite again.
+/// </summary>
 public sealed class ClientUserService(
     IPortalDb db,
-    IPermissionResolver resolver,
-    IInviteIssuer invites,
+    ITenantAccess tenant,
+    IInvitations invitations,
     IIdentityProvider identity,
+    ClientAccessCache cache,
     IActivityRecorder activity,
     TimeProvider clock) : IClientUserService
 {
-    private readonly GrantGuard _guard = GrantGuard.Default();
-
     public async Task<IReadOnlyList<UserDto>> ListAsync(Actor actor, Guid? clientId, CancellationToken ct = default)
     {
         var client = await ClientScope.ResolveAsync(db, actor, clientId, ct);
         ClientScope.Require(actor, Permissions.UsersView);
-        var users = await db.Users.Where(u => u.ClientId == client.Id).OrderBy(u => u.FullName).ToListAsync(ct);
-        return await MapAsync(client.Id, users, ct);
+
+        var members = await tenant.ListMembersAsync(actor.Account, client.Id, ct);
+        var pending = await invitations.ListPendingAsync(client.Id, ct);
+        var admin = pending.Count > 0 ? await AdminRoleIdAsync(actor, client.Id, ct) : Guid.Empty;
+
+        var stubs = await db.Users.Where(u => u.ClientId == client.Id).ToListAsync(ct);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var rows = new List<(ClientUser User, TenantMember? Member, InviteInfo? Invite)>();
+        foreach (var member in members)
+            rows.Add((EnsureUser(client, stubs, member.AccountId, member.Email, member.FullName, now), member, null));
+        foreach (var invite in pending)
+            rows.Add((EnsureUser(client, stubs, null, invite.Email, invite.Name, now), null, invite));
+        await db.SaveChangesAsync(ct);
+
+        var dtos = await MapAsync(rows, admin, ct);
+        return dtos.OrderBy(u => u.FullName).ToList();
     }
 
     public async Task<UserDto> InviteAsync(Actor actor, Guid? clientId, InviteUserRequest request, CancellationToken ct = default)
@@ -114,48 +93,43 @@ public sealed class ClientUserService(
         var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
         if (!email.Contains('@') || string.IsNullOrWhiteSpace(request.FullName))
             throw new PortalException("A name and a valid email are required.");
-        if (await db.Users.AnyAsync(u => u.Email == email, ct))
-            throw new PortalException("A user with this email already exists.", 409);
 
-        var roleIds = request.RoleIds ?? [];
+        var roleIds = (request.RoleIds ?? []).ToList();
         var siteIds = request.SiteIds ?? [];
         if (roleIds.Count > 0)
             ClientScope.Require(actor, Permissions.UsersAssignRoles);
         if (request.MakeClientAdmin && !(actor.IsAgency || actor.IsClientAdmin))
             throw new PortalException("Only a Client Admin can create another Client Admin.", 403);
-
-        await EnsureRolesGrantableAsync(actor, client.Id, roleIds, ct);
+        if (request.MakeClientAdmin)
+            roleIds.Add(await AdminRoleIdAsync(actor, client.Id, ct));
+        if (roleIds.Count == 0)
+            throw new PortalException("Choose at least one role for the new user.");
         await EnsureSitesBelongAsync(client.Id, siteIds, ct);
 
+        // Auth Service sends it, after Tenant Service has said this person may invite this one with these roles; a refusal leaves nothing behind here.
+        var fullName = request.FullName.Trim();
+        var invite = await invitations.InviteAsync(actor.Account, client.Id, email, fullName, roleIds.Distinct().ToList(), ct);
+
         var now = clock.GetUtcNow().UtcDateTime;
-        var user = new ClientUser
-        {
-            AgencyId = client.AgencyId,
-            ClientId = client.Id,
-            Email = email,
-            FullName = request.FullName.Trim(),
-            IsClientAdmin = request.MakeClientAdmin,
-            InvitedBy = actor.Name,
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
-        db.Users.Add(user);
-        AddRoles(user, roleIds, now);
+        var stubs = await db.Users.Where(u => u.ClientId == client.Id && u.Email == email).ToListAsync(ct);
+        var user = EnsureUser(client, stubs, null, email, fullName, now);
+        user.FullName = fullName;
+        user.InvitedBy = actor.Name;
+        db.UserSites.RemoveRange(db.UserSites.Where(s => s.UserId == user.Id));
         AddSites(user, siteIds, now);
         activity.Record(client.AgencyId, client.Id, actor.UserId, "user.invited", "user", $"{email} roles={roleIds.Count} sites={siteIds.Count} admin={request.MakeClientAdmin}");
         await db.SaveChangesAsync(ct);
 
-        await invites.IssueAsync(user, actor.Name, isReset: false, ct);
-        return (await MapAsync(client.Id, [user], ct))[0];
+        var admin = await AdminRoleIdAsync(actor, client.Id, ct);
+        return (await MapAsync([(user, null, invite)], admin, ct))[0];
     }
 
     public async Task ResendInviteAsync(Actor actor, Guid userId, CancellationToken ct = default)
     {
         ClientScope.Require(actor, Permissions.UsersInvite);
         var user = await LoadAsync(actor, userId, ct);
-        if (user.AuthUserId is not null)
-            throw new PortalException("This user has already accepted the invitation.");
-        await invites.IssueAsync(user, actor.Name, isReset: false, ct);
+        var invite = await PendingInviteOfAsync(user, ct);
+        await invitations.ResendAsync(invite.Id, actor.Account, ct);
         activity.Record(user.AgencyId, user.ClientId, actor.UserId, "user.invite-resent", "user", user.Email);
         await db.SaveChangesAsync(ct);
     }
@@ -164,13 +138,9 @@ public sealed class ClientUserService(
     {
         ClientScope.Require(actor, Permissions.UsersInvite);
         var user = await LoadAsync(actor, userId, ct);
-        if (user.AuthUserId is not null)
-            throw new PortalException("This user has already accepted the invitation; deactivate the user instead.");
+        var invite = await PendingInviteOfAsync(user, ct);
+        await invitations.RevokeAsync(invite.Id, actor.Account, ct);
 
-        var now = clock.GetUtcNow().UtcDateTime;
-        foreach (var invite in await db.Invites.Where(i => i.UserId == user.Id && i.AcceptedAt == null && i.RevokedAt == null).ToListAsync(ct))
-            invite.RevokedAt = now;
-        db.UserRoles.RemoveRange(db.UserRoles.Where(r => r.UserId == user.Id));
         db.UserSites.RemoveRange(db.UserSites.Where(s => s.UserId == user.Id));
         db.Users.Remove(user);
         activity.Record(user.AgencyId, user.ClientId, actor.UserId, "user.invite-revoked", "user", user.Email);
@@ -181,19 +151,15 @@ public sealed class ClientUserService(
     {
         ClientScope.Require(actor, Permissions.UsersAssignRoles);
         var user = await LoadAsync(actor, userId, ct);
-        if (!actor.IsAgency && actor.UserId == user.Id)
-            throw new PortalException("You cannot change your own roles.", 403);
+        var member = await MemberOfAsync(actor, user, ct);
 
-        // Removing a role the actor does not hold is fine, but the roles being applied must all be grantable by the actor.
-        await EnsureRolesGrantableAsync(actor, user.ClientId, request.RoleIds, ct);
+        await tenant.SetMemberRolesAsync(actor.Account, user.ClientId, member.MembershipId, request.RoleIds, ct);
+        cache.Invalidate(member.AccountId, user.ClientId);
 
-        var now = clock.GetUtcNow().UtcDateTime;
-        db.UserRoles.RemoveRange(db.UserRoles.Where(r => r.UserId == user.Id));
-        AddRoles(user, request.RoleIds, now);
-        user.UpdatedAt = now;
         activity.Record(user.AgencyId, user.ClientId, actor.UserId, "user.roles-changed", "user", $"{user.Email} roles={request.RoleIds.Count}");
+        user.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(ct);
-        return (await MapAsync(user.ClientId, [user], ct))[0];
+        return await MapMemberAsync(actor, user, ct);
     }
 
     public async Task<UserDto> AssignSitesAsync(Actor actor, Guid userId, AssignSitesRequest request, CancellationToken ct = default)
@@ -208,26 +174,22 @@ public sealed class ClientUserService(
         user.UpdatedAt = now;
         activity.Record(user.AgencyId, user.ClientId, actor.UserId, "user.sites-changed", "user", $"{user.Email} sites={request.SiteIds.Count}");
         await db.SaveChangesAsync(ct);
-        return (await MapAsync(user.ClientId, [user], ct))[0];
+        return await MapAnyAsync(actor, user, ct);
     }
 
     public async Task<UserDto> SetActiveAsync(Actor actor, Guid userId, bool active, CancellationToken ct = default)
     {
         ClientScope.Require(actor, Permissions.UsersManage);
         var user = await LoadAsync(actor, userId, ct);
-        if (!active)
-        {
-            if (!actor.IsAgency && actor.UserId == user.Id)
-                throw new PortalException("You cannot deactivate yourself.", 403);
-            await EnsureNotLastAdminAsync(user, ct);
-        }
+        var member = await MemberOfAsync(actor, user, ct);
 
-        var now = clock.GetUtcNow().UtcDateTime;
-        user.IsActive = active;
-        user.UpdatedAt = now;
+        await tenant.SetMemberActiveAsync(actor.Account, user.ClientId, member.MembershipId, active, ct);
+        cache.Invalidate(member.AccountId, user.ClientId);
+
         activity.Record(user.AgencyId, user.ClientId, actor.UserId, active ? "user.activated" : "user.deactivated", "user", user.Email);
+        user.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(ct);
-        return (await MapAsync(user.ClientId, [user], ct))[0];
+        return await MapMemberAsync(actor, user, ct);
     }
 
     public async Task<UserDto> SetClientAdminAsync(Actor actor, Guid userId, bool isAdmin, CancellationToken ct = default)
@@ -235,15 +197,23 @@ public sealed class ClientUserService(
         if (!(actor.IsAgency || actor.IsClientAdmin))
             throw new PortalException("Only a Client Admin can change admin status.", 403);
         var user = await LoadAsync(actor, userId, ct);
-        if (!isAdmin)
-            await EnsureNotLastAdminAsync(user, ct);
+        var member = await MemberOfAsync(actor, user, ct);
 
-        var now = clock.GetUtcNow().UtcDateTime;
-        user.IsClientAdmin = isAdmin;
-        user.UpdatedAt = now;
+        // Being a Client Admin is holding the Client Admin role, alongside whatever else they hold.
+        var adminRole = await AdminRoleIdAsync(actor, user.ClientId, ct);
+        var roleIds = member.Roles.Select(r => r.Id).Where(id => id != adminRole).ToList();
+        if (isAdmin)
+            roleIds.Add(adminRole);
+        else if (roleIds.Count == 0)
+            throw new PortalException("Give them another role before removing Client Admin.", 409);
+
+        await tenant.SetMemberRolesAsync(actor.Account, user.ClientId, member.MembershipId, roleIds, ct);
+        cache.Invalidate(member.AccountId, user.ClientId);
+
         activity.Record(user.AgencyId, user.ClientId, actor.UserId, isAdmin ? "user.admin-granted" : "user.admin-revoked", "user", user.Email);
+        user.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(ct);
-        return (await MapAsync(user.ClientId, [user], ct))[0];
+        return await MapMemberAsync(actor, user, ct);
     }
 
     public async Task ResetAccessAsync(Actor actor, Guid userId, CancellationToken ct = default)
@@ -254,7 +224,7 @@ public sealed class ClientUserService(
         await db.SaveChangesAsync(ct);
         // Someone who has not accepted yet gets a fresh invitation; everyone else gets a reset link from the identity service.
         if (user.AuthUserId is null)
-            await invites.IssueAsync(user, actor.Name, isReset: false, ct);
+            await invitations.ResendAsync((await PendingInviteOfAsync(user, ct)).Id, actor.Account, ct);
         else
             await identity.ForgotPasswordAsync(user.Email, ct);
     }
@@ -270,22 +240,26 @@ public sealed class ClientUserService(
         return user;
     }
 
-    private async Task EnsureRolesGrantableAsync(Actor actor, Guid clientId, IReadOnlyCollection<Guid> roleIds, CancellationToken ct)
+    /// <summary>The Tenant Service membership behind a person's row. Someone who has not accepted yet has none.</summary>
+    private async Task<TenantMember> MemberOfAsync(Actor actor, ClientUser user, CancellationToken ct)
     {
-        if (roleIds.Count == 0)
-            return;
-        var distinct = roleIds.Distinct().ToList();
-        var roles = await db.Roles.Where(r => r.ClientId == clientId && distinct.Contains(r.Id)).Include(r => r.Permissions).ToListAsync(ct);
-        if (roles.Count != distinct.Count)
-            throw new PortalException("One or more roles do not belong to this client.");
-
-        var enabled = await resolver.EnabledModulesAsync(clientId, ct);
-        // Permissions of switched-off modules are inert (the resolver filters them out), so only the live ones count toward the ceiling.
-        var permissions = roles.SelectMany(r => r.Permissions.Select(p => p.Permission))
-            .Where(p => Permissions.ModuleOf(p) == PortalModule.Access || enabled.Contains(Permissions.ModuleOf(p)))
-            .Distinct().ToList();
-        _guard.Ensure(new GrantContext(actor, clientId, enabled, permissions));
+        if (user.AuthUserId is not { } account)
+            throw new PortalException("This person has not accepted their invitation yet. Revoke it and invite them again to change their roles.", 409);
+        return (await tenant.ListMembersAsync(actor.Account, user.ClientId, ct)).FirstOrDefault(m => m.AccountId == account)
+               ?? throw new PortalException("User not found.", 404);
     }
+
+    private async Task<InviteInfo> PendingInviteOfAsync(ClientUser user, CancellationToken ct)
+    {
+        if (user.AuthUserId is not null)
+            throw new PortalException("This user has already accepted the invitation.");
+        return (await invitations.ListPendingAsync(user.ClientId, ct)).FirstOrDefault(i => string.Equals(i.Email, user.Email, StringComparison.OrdinalIgnoreCase))
+               ?? throw new PortalException("There is no pending invitation for this user.", 404);
+    }
+
+    private async Task<Guid> AdminRoleIdAsync(Actor actor, Guid clientId, CancellationToken ct) =>
+        (await tenant.ListRolesAsync(actor.Account, clientId, ct)).FirstOrDefault(r => r.IsSystemRole && r.Name == TenantRoleNames.ClientAdmin)?.Id
+        ?? throw new PortalException("The Client Admin role is not available right now.", 503);
 
     private async Task EnsureSitesBelongAsync(Guid clientId, IReadOnlyCollection<Guid> siteIds, CancellationToken ct)
     {
@@ -297,35 +271,65 @@ public sealed class ClientUserService(
             throw new PortalException("One or more sites do not belong to this client.");
     }
 
-    private async Task EnsureNotLastAdminAsync(ClientUser user, CancellationToken ct)
-    {
-        if (!user.IsClientAdmin)
-            return;
-        var others = await db.Users.CountAsync(u => u.ClientId == user.ClientId && u.IsClientAdmin && u.IsActive && u.Id != user.Id, ct);
-        if (others == 0)
-            throw new PortalException("A client must keep at least one active Client Admin.", 409);
-    }
-
-    private void AddRoles(ClientUser user, IEnumerable<Guid> roleIds, DateTime now)
-    {
-        foreach (var roleId in roleIds.Distinct())
-            db.UserRoles.Add(new ClientUserRole { AgencyId = user.AgencyId, UserId = user.Id, RoleId = roleId, CreatedAt = now, UpdatedAt = now });
-    }
-
     private void AddSites(ClientUser user, IEnumerable<Guid> siteIds, DateTime now)
     {
         foreach (var siteId in siteIds.Distinct())
             db.UserSites.Add(new UserSiteAssignment { AgencyId = user.AgencyId, UserId = user.Id, SiteId = siteId, CreatedAt = now, UpdatedAt = now });
     }
 
-    private async Task<IReadOnlyList<UserDto>> MapAsync(Guid clientId, IReadOnlyList<ClientUser> users, CancellationToken ct)
+    /// <summary>
+    /// The person's row among <paramref name="stubs"/> (this client's), found by login, else claimed by email (an invitation left it waiting),
+    /// else created. Not saved.
+    /// </summary>
+    private ClientUser EnsureUser(Client client, List<ClientUser> stubs, Guid? account, string? email, string? fullName, DateTime now)
     {
-        var ids = users.Select(u => u.Id).ToList();
-        var roles = await db.UserRoles.Where(r => ids.Contains(r.UserId)).ToListAsync(ct);
+        var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        var user = (account is null ? null : stubs.FirstOrDefault(u => u.AuthUserId == account))
+                   ?? stubs.FirstOrDefault(u => u.Email == normalized && u.AuthUserId is null);
+        if (user is null)
+        {
+            user = new ClientUser
+            {
+                AgencyId = client.AgencyId, ClientId = client.Id, Email = normalized, CreatedAt = now, UpdatedAt = now,
+                FullName = string.IsNullOrWhiteSpace(fullName) ? normalized.Split('@')[0] : fullName.Trim(),
+            };
+            db.Users.Add(user);
+            stubs.Add(user);
+        }
+        if (account is not null && user.AuthUserId is null)
+            user.AuthUserId = account;
+        return user;
+    }
+
+    private async Task<UserDto> MapMemberAsync(Actor actor, ClientUser user, CancellationToken ct)
+    {
+        var member = await MemberOfAsync(actor, user, ct);
+        return (await MapAsync([(user, member, null)], Guid.Empty, ct))[0];
+    }
+
+    private async Task<UserDto> MapAnyAsync(Actor actor, ClientUser user, CancellationToken ct)
+    {
+        if (user.AuthUserId is not null)
+            return await MapMemberAsync(actor, user, ct);
+        var invite = await PendingInviteOfAsync(user, ct);
+        return (await MapAsync([(user, null, invite)], await AdminRoleIdAsync(actor, user.ClientId, ct), ct))[0];
+    }
+
+    private async Task<IReadOnlyList<UserDto>> MapAsync(
+        IReadOnlyList<(ClientUser User, TenantMember? Member, InviteInfo? Invite)> rows, Guid adminRoleId, CancellationToken ct)
+    {
+        var ids = rows.Select(r => r.User.Id).ToList();
         var sites = await db.UserSites.Where(s => ids.Contains(s.UserId)).ToListAsync(ct);
-        return users.Select(u => new UserDto(
-            u.Id, u.Email, u.FullName, u.IsActive, u.IsClientAdmin, u.AuthUserId is null, u.LastLoginAt,
-            roles.Where(r => r.UserId == u.Id).Select(r => r.RoleId).ToList(),
-            sites.Where(s => s.UserId == u.Id).Select(s => s.SiteId).ToList())).ToList();
+        return rows.Select(r =>
+        {
+            var siteIds = sites.Where(s => s.UserId == r.User.Id).Select(s => s.SiteId).ToList();
+            if (r.Member is { } m)
+                return new UserDto(r.User.Id, r.User.Email, m.FullName ?? r.User.FullName, m.IsActive, m.Roles.Any(x => x.Name == TenantRoleNames.ClientAdmin),
+                    false, r.User.LastLoginAt, m.Roles.Select(x => x.Id).ToList(), siteIds);
+
+            var invite = r.Invite!;
+            return new UserDto(r.User.Id, r.User.Email, invite.Name ?? r.User.FullName, true, invite.RoleIds.Contains(adminRoleId),
+                true, null, invite.RoleIds.ToList(), siteIds);
+        }).ToList();
     }
 }

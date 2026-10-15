@@ -1,8 +1,6 @@
 using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Models;
 using ClientPortal.Core.Security;
-using ClientPortal.Domain.Entities;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace ClientPortal.Core.Services;
@@ -10,6 +8,7 @@ namespace ClientPortal.Core.Services;
 public interface IClientAuthService
 {
     Task<AuthResult> LoginAsync(LoginRequest request, string? ip, CancellationToken ct = default);
+    Task<InvitePreviewDto?> PreviewInviteAsync(string? token, CancellationToken ct = default);
     Task<AuthResult> AcceptInviteAsync(AcceptInviteRequest request, string? ip, CancellationToken ct = default);
     Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct = default);
     Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default);
@@ -18,14 +17,15 @@ public interface IClientAuthService
 }
 
 /// <summary>
-/// Sign-in for client users. Who they are and whether the password is right is AuthApi's job (<see cref="IIdentityProvider"/>);
-/// this service answers the portal's own question: is that person one of this portal's users, and what may they do.
+/// Sign-in for client users. Who they are and whether the password is right is AuthApi's job (<see cref="IIdentityProvider"/>); which clients
+/// they belong to, and what they may do in each, is Tenant Service's (<see cref="IClientAccessResolver"/>). This service puts the two together:
+/// a correct password only opens the portal for someone who belongs to at least one active client.
 /// </summary>
 public sealed class ClientAuthService(
     IPortalDb db,
     IIdentityProvider identity,
-    IPermissionResolver resolver,
-    IInviteIssuer invites,
+    IInvitations invitations,
+    IClientAccessResolver access,
     IActivityRecorder activity,
     IOptions<PortalSettings> options,
     TimeProvider clock) : IClientAuthService
@@ -33,64 +33,52 @@ public sealed class ClientAuthService(
     private readonly PortalSettings _s = options.Value;
     private const string NoAccess = "This account does not have access to the client portal.";
     private const string Disabled = "This account is disabled.";
+    private const string InvalidLink = "This link is invalid or has expired.";
 
     public async Task<AuthResult> LoginAsync(LoginRequest request, string? ip, CancellationToken ct = default)
     {
         var session = await identity.LoginAsync(Normalize(request.Email), request.Password ?? string.Empty, ct);
-        var now = clock.GetUtcNow().UtcDateTime;
 
         // The password was right, but that does not make them one of ours: someone with an HRIS login is not a portal user.
-        var user = await ResolveUserAsync(session, now, link: true, ct);
-        if (user is null)
-            throw await DenyAsync(session, NoAccess, 403);
-        if (!await CanSignInAsync(user, ct))
-            throw await DenyAsync(session, Disabled, 403);
+        return await StartSessionAsync(session, request.ClientId, noAccessStatus: 403, "auth.login", ip, ct);
+    }
 
-        user.LastLoginAt = now;
-        activity.Record(user.AgencyId, user.ClientId, user.Id, "auth.login", "user", user.Email, ip);
-        return await StartSessionAsync(user, session, ct);
+    /// <summary>What the accept page shows. Null for a link that doesn't exist.</summary>
+    public async Task<InvitePreviewDto?> PreviewInviteAsync(string? token, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+            return null;
+        var preview = await invitations.PreviewAsync(token, ct);
+        return preview is null ? null : new InvitePreviewDto(preview.Email, preview.Name, preview.ClientName, preview.CompanyName, preview.Valid, preview.AccountExists);
     }
 
     public async Task<AuthResult> AcceptInviteAsync(AcceptInviteRequest request, string? ip, CancellationToken ct = default)
     {
-        ValidatePassword(request.Password);
-        var now = clock.GetUtcNow().UtcDateTime;
-        var hash = TokenHasher.Hash(request.Token ?? string.Empty);
-        var invite = await db.Invites.FirstOrDefaultAsync(i => i.TokenHash == hash, ct);
-        if (invite is null || invite.AcceptedAt is not null || invite.RevokedAt is not null || invite.ExpiresAt < now)
-            throw new PortalException("This link is invalid or has expired.", 400);
+        var preview = await invitations.PreviewAsync(request.Token ?? string.Empty, ct);
+        if (preview is not { Valid: true })
+            throw new PortalException(InvalidLink, 400);
+        if (!string.IsNullOrEmpty(request.Password))
+            ValidatePassword(request.Password);
 
-        var user = await db.Users.FirstAsync(u => u.Id == invite.UserId, ct);
-        if (!await CanSignInAsync(user, ct))
-            throw new PortalException(Disabled, 403);
-        if (user.AuthUserId is not null)
-            throw new PortalException("This link is invalid or has expired.", 400);
+        // Auth Service makes the login (or finds theirs) and has Tenant Service give them the invited roles.
+        var accepted = await invitations.AcceptAsync(request.Token!, request.FullName, request.Password, ct);
 
-        // The login is created first: if saving the portal side then fails, signing in with the chosen password links the two.
-        var account = await identity.EnsureAccountAsync(user.Email, user.FullName, request.Password, ct);
-        if (!account.Created)
-            throw new PortalException("An account already exists for this email address. Sign in with its password to open the client portal.", 409);
+        // Their row in the portal is claimed now (it carries the sites they were given), not on some later request.
+        await access.ResolveAsync(accepted.AccountId, accepted.ClientId, preview.Email, request.FullName ?? preview.Name, ct);
 
-        invite.AcceptedAt = now;
-        user.AuthUserId = account.AccountId;
-        user.LastLoginAt = now;
-        activity.Record(user.AgencyId, user.ClientId, user.Id, "auth.password-set", "user", user.Email, ip);
-        var session = await identity.LoginAsync(user.Email, request.Password, ct);
-        return await StartSessionAsync(user, session, ct);
+        if (!accepted.AccountCreated)
+            throw new PortalException("An account already exists for this email address, and your access has been added. Sign in with its password to open the client portal.", 409);
+
+        var session = await identity.LoginAsync(Normalize(preview.Email), request.Password ?? string.Empty, ct);
+        return await StartSessionAsync(session, accepted.ClientId, noAccessStatus: 403, "auth.password-set", ip, ct);
     }
 
     public async Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken ct = default)
     {
+        // Always succeeds from the caller's point of view: the identity service never says whether an address has an account.
         var email = Normalize(request.Email);
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email && u.IsActive, ct);
-        // Always succeeds from the caller's point of view.
-        if (user is null || !await CanSignInAsync(user, ct))
-            return;
-
-        if (user.AuthUserId is null)
-            await invites.IssueAsync(user, null, isReset: false, ct);
-        else
-            await identity.ForgotPasswordAsync(user.Email, ct);
+        if (email.Length > 0)
+            await identity.ForgotPasswordAsync(email, ct);
     }
 
     public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default)
@@ -102,14 +90,8 @@ public sealed class ClientAuthService(
     public async Task<AuthResult> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
     {
         var session = await identity.RefreshAsync(request.RefreshToken ?? string.Empty, ct);
-        var now = clock.GetUtcNow().UtcDateTime;
-
-        // No linking here: a session can only be refreshed by someone who already signed in as a portal user.
-        var user = await ResolveUserAsync(session, now, link: false, ct);
-        if (user is null || !await CanSignInAsync(user, ct))
-            throw await DenyAsync(session, "Session expired.", 401);
-
-        return await StartSessionAsync(user, session, ct);
+        // A session can only be refreshed by someone who still belongs to a client.
+        return await StartSessionAsync(session, request.ClientId, noAccessStatus: 401, null, null, ct);
     }
 
     public async Task LogoutAsync(RefreshRequest request, CancellationToken ct = default)
@@ -120,31 +102,6 @@ public sealed class ClientAuthService(
     }
 
     private static string Normalize(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
-
-    /// <summary>
-    /// The portal user behind an AuthApi login. A login that is not linked yet is linked by email when an invitation is waiting for
-    /// it: the person proved who they are by signing in, so an invited person who already had an account simply uses it.
-    /// </summary>
-    private async Task<ClientUser?> ResolveUserAsync(IdentitySession session, DateTime now, bool link, CancellationToken ct)
-    {
-        var user = await db.Users.FirstOrDefaultAsync(u => u.AuthUserId == session.AccountId, ct);
-        if (user is not null || !link)
-            return user;
-
-        var email = Normalize(session.Email);
-        user = await db.Users.FirstOrDefaultAsync(u => u.Email == email && u.AuthUserId == null, ct);
-        if (user is null)
-            return null;
-
-        user.AuthUserId = session.AccountId;
-        foreach (var invite in await db.Invites.Where(i => i.UserId == user.Id && i.AcceptedAt == null && i.RevokedAt == null).ToListAsync(ct))
-            invite.AcceptedAt = now;
-        activity.Record(user.AgencyId, user.ClientId, user.Id, "auth.linked", "user", user.Email);
-        return user;
-    }
-
-    private async Task<bool> CanSignInAsync(ClientUser user, CancellationToken ct) =>
-        user.IsActive && await db.Clients.AnyAsync(c => c.Id == user.ClientId && c.IsActive, ct);
 
     /// <summary>Ends the identity session that was just opened and builds the refusal, so a person the portal turns away holds no live session.</summary>
     private async Task<PortalException> DenyAsync(IdentitySession session, string message, int status)
@@ -160,12 +117,32 @@ public sealed class ClientAuthService(
         return new PortalException(message, status);
     }
 
-    private async Task<AuthResult> StartSessionAsync(ClientUser user, IdentitySession session, CancellationToken ct)
+    private async Task<AuthResult> StartSessionAsync(IdentitySession session, Guid? requestedClient, int noAccessStatus, string? auditAction, string? ip, CancellationToken ct)
     {
-        var permissions = await resolver.EffectiveAsync(user, ct);
-        await db.SaveChangesAsync(ct);
-        return new AuthResult(session.AccessToken, session.RefreshToken, session.AccessTokenExpiresAt, session.RefreshTokenExpiresAt,
-            new SessionUser(user.Id, user.ClientId, user.Email, user.FullName, user.IsClientAdmin, permissions.OrderBy(p => p).ToList()));
+        var clients = await access.ListClientsAsync(session.AccountId, ct);
+        if (clients.Count == 0)
+            throw await DenyAsync(session, noAccessStatus == 401 ? "Session expired." : NoAccess, noAccessStatus);
+
+        var target = requestedClient is null ? clients[0] : clients.FirstOrDefault(c => c.ClientId == requestedClient);
+        if (target is null)
+            throw await DenyAsync(session, noAccessStatus == 401 ? "Session expired." : Disabled, noAccessStatus);
+
+        var resolved = await access.ResolveAsync(session.AccountId, target.ClientId, session.Email, null, ct);
+        if (resolved is null)
+            throw await DenyAsync(session, noAccessStatus == 401 ? "Session expired." : Disabled, noAccessStatus);
+
+        if (auditAction is not null)
+        {
+            var now = clock.GetUtcNow().UtcDateTime;
+            resolved.User.LastLoginAt = now;
+            activity.Record(resolved.User.AgencyId, resolved.User.ClientId, resolved.User.Id, auditAction, "user", resolved.User.Email, ip);
+            await db.SaveChangesAsync(ct);
+        }
+
+        var user = new SessionUser(resolved.User.Id, resolved.Client.Id, resolved.User.Email, resolved.User.FullName,
+            resolved.IsClientAdmin, resolved.Permissions.OrderBy(p => p).ToList());
+        return new AuthResult(session.AccessToken, session.RefreshToken, session.AccessTokenExpiresAt, session.RefreshTokenExpiresAt, user,
+            clients.Select(c => new ClientChoice(c.ClientId, c.ClientName)).ToList());
     }
 
     private void ValidatePassword(string? password)

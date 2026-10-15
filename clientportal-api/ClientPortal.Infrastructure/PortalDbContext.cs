@@ -175,8 +175,9 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
         b.Entity<ClientUser>(e =>
         {
             e.ToTable("ClientUsers");
-            e.HasIndex(x => x.Email).IsUnique();
-            e.HasIndex(x => x.ClientId);
+            // One row per person per client (the same person may belong to several clients, so an email is only unique within one).
+            e.HasIndex(x => new { x.ClientId, x.Email }).IsUnique();
+            e.HasIndex(x => new { x.ClientId, x.AuthUserId }).IsUnique();
             e.Property(x => x.Email).HasMaxLength(254);
             e.Property(x => x.FullName).HasMaxLength(200);
             e.HasIndex(x => x.AuthUserId);

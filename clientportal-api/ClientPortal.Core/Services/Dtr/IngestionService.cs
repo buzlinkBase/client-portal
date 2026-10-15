@@ -20,7 +20,7 @@ public interface IIngestionService
 /// Accepts data pushed by an integration. Every call is a batch and every row is independent: a bad row is reported back and
 /// skipped, the rest are saved. Rows are keyed by the sender's own ids, so re-sending a batch changes nothing.
 /// </summary>
-public sealed class IngestionService(IPortalDb db, TimeProvider clock) : IIngestionService
+public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAccess? tenant = null) : IIngestionService
 {
     public const int MaxBatch = 1000;
     private readonly AnomalyDetector _detector = AnomalyDetector.Default();
@@ -33,6 +33,7 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock) : IIngest
         var existing = await db.Clients.Where(c => c.AgencyId == ctx.AgencyId && c.ExternalId != null && ids.Contains(c.ExternalId)).ToDictionaryAsync(c => c.ExternalId!, ct);
         var codes = await db.Clients.Where(c => c.AgencyId == ctx.AgencyId).Select(c => new { c.Code, c.ExternalId }).ToListAsync(ct);
         var errors = new List<IngestRowError>();
+        var touched = new List<Client>();
 
         foreach (var row in rows)
         {
@@ -50,6 +51,8 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock) : IIngest
 
             if (existing.TryGetValue(row.ExternalId, out var client))
             {
+                if (client.Name != row.Name.Trim())
+                    touched.Add(client);
                 client.Name = row.Name.Trim();
                 client.UpdatedAt = now;
                 continue;
@@ -61,10 +64,33 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock) : IIngest
             ClientProvisioner.Seed(db, client, null, now);
             existing[row.ExternalId] = client;
             codes.Add(new { Code = code, ExternalId = (string?)row.ExternalId });
+            touched.Add(client);
         }
 
         await db.SaveChangesAsync(ct);
+        await TellTenantServiceAsync(touched, ct);
         return Result(rows.Count, errors);
+    }
+
+    /// <summary>
+    /// Introduces new and renamed clients to Tenant Service, which holds who belongs to them. Best effort: the clients are saved here
+    /// whatever happens, and activating a client (the first moment anyone is given access) introduces it again.
+    /// </summary>
+    private async Task TellTenantServiceAsync(IReadOnlyList<Client> clients, CancellationToken ct)
+    {
+        if (tenant is null)
+            return;
+        foreach (var client in clients)
+        {
+            try
+            {
+                await tenant.UpsertClientAsync(client.AgencyId, client.Id, client.ExternalId, client.Name, client.IsActive, ct);
+            }
+            catch (PortalException)
+            {
+                // Tenant Service is unreachable or refused; see above.
+            }
+        }
     }
 
     public async Task<IngestResult> UpsertSitesAsync(IngestContext ctx, IReadOnlyList<SiteIngest> rows, CancellationToken ct = default)

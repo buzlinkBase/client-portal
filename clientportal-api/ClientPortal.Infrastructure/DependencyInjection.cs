@@ -28,17 +28,45 @@ public static class DependencyInjection
                 client.BaseAddress = baseAddress;
             client.Timeout = TimeSpan.FromSeconds(15);
         });
+        services.AddHttpClient<IInvitations, AuthApiInvitations>((sp, client) =>
+        {
+            var url = sp.GetRequiredService<IOptions<ClientAuthSettings>>().Value.AuthServiceUrl;
+            if (Uri.TryCreate(url.TrimEnd('/') + "/", UriKind.Absolute, out var baseAddress))
+                client.BaseAddress = baseAddress;
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
+
+        // Who belongs to each client and what their roles allow is Tenant Service's; the portal's server calls it, the browser never does.
+        services.Configure<TenantServiceSettings>(config.GetSection(TenantServiceSettings.Section));
+        services.PostConfigure<TenantServiceSettings>(s =>
+        {
+            if (string.IsNullOrWhiteSpace(s.Url))
+                s.Url = config["AgencyAuth:TenantServiceUrl"] ?? string.Empty;
+        });
+        services.AddHttpClient<ITenantAccess, TenantServiceClient>((sp, client) =>
+        {
+            var url = sp.GetRequiredService<IOptions<TenantServiceSettings>>().Value.Url;
+            if (Uri.TryCreate(url.TrimEnd('/') + "/", UriKind.Absolute, out var baseAddress))
+                client.BaseAddress = baseAddress;
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
         services.Configure<EmailSettings>(config.GetSection(EmailSettings.Section));
         // Mail goes to Notification Service over the message bus. Without a broker (development) it is only written to the log.
         var broker = config.GetSection(RabbitMqSettings.Section).Get<RabbitMqSettings>() ?? new RabbitMqSettings();
         var logOnly = config.GetSection(EmailSettings.Section).Get<EmailSettings>()?.LogOnly ?? false;
         if (!logOnly && !string.IsNullOrWhiteSpace(broker.Uri))
         {
-            services.AddMassTransit(x => x.UsingRabbitMq((_, cfg) =>
+            services.AddMassTransit(x =>
             {
-                cfg.Host(new Uri(broker.Uri));
-                cfg.SetQuorumQueue();
-            }));
+                // Hears Tenant Service's "what this person may do changed", to drop what was remembered about them.
+                x.AddConsumer<ClientMembershipChangedConsumer>();
+                x.UsingRabbitMq((context, cfg) =>
+                {
+                    cfg.Host(new Uri(broker.Uri));
+                    cfg.SetQuorumQueue();
+                    cfg.ConfigureEndpoints(context);
+                });
+            });
             services.AddScoped<IEmailSender, NotificationEmailSender>();
         }
         else

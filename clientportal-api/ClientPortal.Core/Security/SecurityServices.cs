@@ -21,6 +21,9 @@ public static class ClientClaims
     public const string Admin = "adm";
     public const string Permission = "perm";
 
+    /// <summary>The person's login in AuthApi (what the token's <c>sub</c> was before the portal swapped in its own id for them).</summary>
+    public const string Account = "cp_acct";
+
     /// <summary>Added by the portal itself, after the token is validated and the person is found, to mark a client user's principal.</summary>
     public const string Kind = "cp_kind";
     public const string KindClient = "client";
@@ -29,10 +32,12 @@ public static class ClientClaims
 public interface IPermissionResolver
 {
     Task<IReadOnlySet<PortalModule>> EnabledModulesAsync(Guid clientId, CancellationToken ct = default);
-    Task<IReadOnlySet<string>> EffectiveAsync(ClientUser user, CancellationToken ct = default);
 }
 
-/// <summary>Effective permissions = (union of the user's role permissions, or everything for a Client Admin) limited to modules the agency enabled.</summary>
+/// <summary>
+/// The portal sections the agency switched on for a client. What a person may do inside them comes from Tenant Service
+/// (see <see cref="IClientAccessResolver"/>); module switches stay the portal's own data.
+/// </summary>
 public sealed class PermissionResolver(IPortalDb db) : IPermissionResolver
 {
     public async Task<IReadOnlySet<PortalModule>> EnabledModulesAsync(Guid clientId, CancellationToken ct = default)
@@ -40,20 +45,6 @@ public sealed class PermissionResolver(IPortalDb db) : IPermissionResolver
         var modules = await db.ModuleSwitches.Where(m => m.ClientId == clientId && m.Enabled)
             .Select(m => m.Module).ToListAsync(ct);
         return modules.ToHashSet();
-    }
-
-    public async Task<IReadOnlySet<string>> EffectiveAsync(ClientUser user, CancellationToken ct = default)
-    {
-        var enabled = await EnabledModulesAsync(user.ClientId, ct);
-        var available = Permissions.ForModules(enabled).ToHashSet();
-        if (user.IsClientAdmin)
-            return available;
-
-        var granted = await (from ur in db.UserRoles
-                             join rp in db.RolePermissions on ur.RoleId equals rp.RoleId
-                             where ur.UserId == user.Id
-                             select rp.Permission).Distinct().ToListAsync(ct);
-        return granted.Where(available.Contains).ToHashSet();
     }
 }
 

@@ -2,13 +2,23 @@ using ClientPortal.Domain.Entities;
 
 namespace ClientPortal.Core.Models;
 
-public sealed record LoginRequest(string Email, string Password);
-public sealed record AcceptInviteRequest(string Token, string Password);
+/// <summary><paramref name="ClientId"/>: which of their clients to sign in to, for someone who belongs to several (the first otherwise).</summary>
+public sealed record LoginRequest(string Email, string Password, Guid? ClientId = null);
+
+/// <summary>A new person's name is taken from the invitation unless they type one; an existing account needs no password.</summary>
+public sealed record AcceptInviteRequest(string Token, string? Password = null, string? FullName = null);
 public sealed record ForgotPasswordRequest(string Email);
 public sealed record ResetPasswordRequest(string Email, string Token, string NewPassword);
-public sealed record RefreshRequest(string RefreshToken);
+public sealed record RefreshRequest(string RefreshToken, Guid? ClientId = null);
 
-public sealed record AuthResult(string AccessToken, string RefreshToken, DateTime ExpiresAt, DateTime RefreshExpiresAt, SessionUser User);
+/// <summary>A client the person can work in. <see cref="AuthResult.Clients"/> lists them all so a person in several can pick.</summary>
+public sealed record ClientChoice(Guid Id, string Name);
+
+public sealed record AuthResult(
+    string AccessToken, string RefreshToken, DateTime ExpiresAt, DateTime RefreshExpiresAt, SessionUser User, IReadOnlyList<ClientChoice>? Clients = null);
+
+/// <summary>What the accept-invitation page shows before asking for anything.</summary>
+public sealed record InvitePreviewDto(string Email, string? Name, string ClientName, string CompanyName, bool Valid, bool AccountExists);
 
 public sealed record SessionUser(Guid Id, Guid ClientId, string Email, string FullName, bool IsClientAdmin, IReadOnlyCollection<string> Permissions);
 

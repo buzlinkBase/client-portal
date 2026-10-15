@@ -36,7 +36,8 @@ public sealed class ActorAccessor(IHttpContextAccessor http) : IActorAccessor
             var client = Guid.TryParse(user.FindFirstValue(ClientClaims.Client), out var c) ? c : throw new PortalException("Unauthorized.", 401);
             var id = Guid.TryParse(user.FindFirstValue("sub"), out var u) ? u : throw new PortalException("Unauthorized.", 401);
             var perms = user.FindAll(ClientClaims.Permission).Select(p => p.Value).ToHashSet();
-            return new Actor(a, client, id, user.FindFirstValue("name") ?? string.Empty, false, user.FindFirstValue(ClientClaims.Admin) == "true", perms);
+            var account = Guid.TryParse(user.FindFirstValue(ClientClaims.Account), out var acct) ? acct : throw new PortalException("Unauthorized.", 401);
+            return new Actor(a, client, id, user.FindFirstValue("name") ?? string.Empty, false, user.FindFirstValue(ClientClaims.Admin) == "true", perms, null, account);
         }
 
         // Agency staff (HRIS token): tenant == agency.
@@ -54,6 +55,6 @@ public sealed class ActorAccessor(IHttpContextAccessor http) : IActorAccessor
             throw new PortalException("Forbidden.", 403);
 
         Guid? userId = Guid.TryParse(user.FindFirstValue("sub"), out var s) ? s : null;
-        return new Actor(agencyId, null, userId, user.FindFirstValue("email") ?? "agency", true, false, new HashSet<string>(), held);
+        return new Actor(agencyId, null, userId, user.FindFirstValue("email") ?? "agency", true, false, new HashSet<string>(), held, userId);
     }
 }

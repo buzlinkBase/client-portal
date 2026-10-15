@@ -104,9 +104,15 @@ public class ClientAuthSettings
 /// <summary>Who is calling: a client user, or agency staff acting on behalf of the agency.</summary>
 public sealed record Actor(
     Guid AgencyId, Guid? ClientId, Guid? UserId, string Name, bool IsAgency, bool IsClientAdmin, IReadOnlySet<string> Permissions,
-    IReadOnlySet<string>? AgencyPermissions = null)
+    IReadOnlySet<string>? AgencyPermissions = null, Guid? AccountId = null)
 {
     public bool Has(string permission) => IsAgency || IsClientAdmin || Permissions.Contains(permission);
+
+    /// <summary>
+    /// The caller's login in AuthApi, which is who Tenant Service knows them as. For a client user <see cref="UserId"/> is the portal's own
+    /// id for them, so this is the id the token carried; for agency staff the two are the same.
+    /// </summary>
+    public Guid Account => AccountId ?? (IsAgency ? UserId : null) ?? throw new PortalException("Unauthorized.", 401);
 
     /// <summary>
     /// Whether this agency user holds a specific agency-side permission (for example <c>clientportal:Billing:Approve</c>).

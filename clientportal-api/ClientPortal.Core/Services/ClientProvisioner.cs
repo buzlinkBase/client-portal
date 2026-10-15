@@ -1,10 +1,12 @@
 using ClientPortal.Core.Abstractions;
-using ClientPortal.Core.Security;
 using ClientPortal.Domain.Entities;
 
 namespace ClientPortal.Core.Services;
 
-/// <summary>Everything a brand-new client needs before anyone can use it: module switches and the built-in roles.</summary>
+/// <summary>
+/// Everything a brand-new client needs here before anyone can use it: its module switches. (Its roles are Tenant Service's: the built-in
+/// ones are the same for every client and a client's own are made there.)
+/// </summary>
 public static class ClientProvisioner
 {
     public static readonly PortalModule[] DefaultModules =
@@ -15,17 +17,5 @@ public static class ClientProvisioner
         var enabled = (enabledModules ?? DefaultModules).ToHashSet();
         foreach (var module in Enum.GetValues<PortalModule>().Where(m => m != PortalModule.Access))
             db.ModuleSwitches.Add(new ModuleSwitch { AgencyId = client.AgencyId, ClientId = client.Id, Module = module, Enabled = enabled.Contains(module), CreatedAt = now, UpdatedAt = now });
-
-        foreach (var built in BuiltInRoles.All)
-        {
-            var role = new ClientRole
-            {
-                AgencyId = client.AgencyId, ClientId = client.Id, Name = built.Name, Description = built.Description,
-                IsBuiltIn = true, CreatedAt = now, UpdatedAt = now,
-            };
-            foreach (var key in built.Permissions)
-                role.Permissions.Add(new ClientRolePermission { AgencyId = client.AgencyId, RoleId = role.Id, Permission = key, CreatedAt = now, UpdatedAt = now });
-            db.Roles.Add(role);
-        }
     }
 }

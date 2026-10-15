@@ -31,6 +31,10 @@ if (!builder.Environment.IsDevelopment())
         throw new InvalidOperationException("RabbitMqSettings:Uri is not configured; invoices, reminders and invitations could not be emailed. Set Email:LogOnly=true to only log them.");
     if (string.IsNullOrWhiteSpace(clientAuth.ServiceKey))
         throw new InvalidOperationException("ClientAuth:ServiceKey is not configured; invited people could not set up their login.");
+    if (string.IsNullOrWhiteSpace(config["TenantService:ApiKey"]))
+        throw new InvalidOperationException("TenantService:ApiKey is not configured; nobody could be given access to a client or sign in to one.");
+    if (string.IsNullOrWhiteSpace(config["TenantService:Url"] ?? config["AgencyAuth:TenantServiceUrl"]))
+        throw new InvalidOperationException("TenantService:Url is not configured; nobody could be given access to a client or sign in to one.");
     if (!Uri.TryCreate(settings.PortalBaseUrl, UriKind.Absolute, out var baseUrl) || baseUrl.Scheme != Uri.UriSchemeHttps)
         throw new InvalidOperationException("Portal:PortalBaseUrl must be the public https address of the client portal (it is put in emailed links).");
 }

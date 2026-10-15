@@ -20,6 +20,14 @@ public class AuthController(IClientAuthService auth) : ControllerBase
     [HttpPost("login")]
     public async Task<AuthResult> Login(LoginRequest request, CancellationToken ct) => await auth.LoginAsync(request, Ip, ct);
 
+    /// <summary>What the accept-invitation page shows before asking for anything. 404 for a link that doesn't exist.</summary>
+    [HttpGet("invite-preview")]
+    public async Task<IActionResult> InvitePreview([FromQuery] string? token, CancellationToken ct)
+    {
+        var preview = await auth.PreviewInviteAsync(token, ct);
+        return preview is null ? NotFound() : Ok(preview);
+    }
+
     [HttpPost("accept-invite")]
     public async Task<AuthResult> AcceptInvite(AcceptInviteRequest request, CancellationToken ct) => await auth.AcceptInviteAsync(request, Ip, ct);
 
@@ -113,12 +121,13 @@ public class RolesController(IClientRoleService roles, IActorAccessor actor) : C
     public async Task<RoleDto> Create([FromQuery] Guid? clientId, RoleRequest request, CancellationToken ct) => await roles.CreateAsync(actor.Current, clientId, request, ct);
 
     [HttpPut("{id:guid}")]
-    public async Task<RoleDto> Update(Guid id, RoleRequest request, CancellationToken ct) => await roles.UpdateAsync(actor.Current, id, request, ct);
+    public async Task<RoleDto> Update(Guid id, [FromQuery] Guid? clientId, RoleRequest request, CancellationToken ct) =>
+        await roles.UpdateAsync(actor.Current, clientId, id, request, ct);
 
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Delete(Guid id, [FromQuery] Guid? clientId, CancellationToken ct)
     {
-        await roles.DeleteAsync(actor.Current, id, ct);
+        await roles.DeleteAsync(actor.Current, clientId, id, ct);
         return Ok();
     }
 }
@@ -132,6 +141,26 @@ public class SitesController(IAgencyClientService clients, IActorAccessor actor)
     /// <summary>Client admins see all of their sites; other client users see only the ones assigned to them.</summary>
     [HttpGet]
     public async Task<IReadOnlyList<SiteDto>> List([FromQuery] Guid? clientId, CancellationToken ct) => await clients.ListSitesAsync(actor.Current, clientId, ct);
+}
+
+/// <summary>
+/// The one-time move of access (users, custom roles, waiting invitations) from the portal's old tables to Tenant Service. Agency staff only.
+/// A dry run is the default: nothing is sent anywhere unless <c>dryRun=false</c> is asked for.
+/// </summary>
+[ApiController]
+[ApiVersion("1.0")]
+[Route("api/v{version:apiVersion}/migration/access")]
+[Authorize(AuthenticationSchemes = "Portal")]
+public class AccessMigrationController(IAccessMigrationService migration, IActorAccessor actor) : ControllerBase
+{
+    [HttpPost]
+    public async Task<MigrationReport> Migrate([FromQuery] Guid? clientId, [FromQuery] bool dryRun = true, CancellationToken ct = default) =>
+        await migration.MigrateAsync(actor.Current, clientId, dryRun, ct);
+
+    /// <summary>Compares what everyone could do under the old tables with what Tenant Service now says. Changes nothing.</summary>
+    [HttpGet("verify")]
+    public async Task<MigrationReport> Verify([FromQuery] Guid? clientId, CancellationToken ct) =>
+        await migration.VerifyAsync(actor.Current, clientId, ct);
 }
 
 /// <summary>Agency-side administration of client companies (HRIS Billing Manager).</summary>

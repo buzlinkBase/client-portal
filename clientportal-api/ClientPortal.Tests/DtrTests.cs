@@ -125,14 +125,37 @@ public class IngestionTests
     }
 
     [Fact]
-    public async Task New_clients_start_inactive_with_modules_and_roles_seeded()
+    public async Task New_clients_start_inactive_with_their_modules_switched_on()
     {
         var f = new DtrFixture();
         await f.Ingest.UpsertClientsAsync(f.Ctx, [new("c9", "NEW", "New Client")]);
         var client = await f.Db.Clients.SingleAsync();
         client.IsActive.Should().BeFalse();
-        (await f.Db.Roles.CountAsync(r => r.ClientId == client.Id)).Should().Be(3);
         (await f.Db.ModuleSwitches.AnyAsync(m => m.ClientId == client.Id && m.Module == PortalModule.TimeLogs && m.Enabled)).Should().BeTrue();
+        // A client's roles are Tenant Service's, not seeded here.
+        (await f.Db.Roles.AnyAsync(r => r.ClientId == client.Id)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task New_and_renamed_clients_are_introduced_to_tenant_service_and_an_outage_there_does_not_fail_the_batch()
+    {
+        var f = new DtrFixture();
+        var tenant = new FakeTenant(new FakeIdentity());
+        var ingest = new IngestionService(f.Db, TimeProvider.System, tenant);
+
+        await ingest.UpsertClientsAsync(f.Ctx, [new("c9", "NEW", "New Client")]);
+        tenant.UpsertCalls.Should().Be(1);
+
+        await ingest.UpsertClientsAsync(f.Ctx, [new("c9", "NEW", "New Client")]);
+        tenant.UpsertCalls.Should().Be(1, "nothing changed, so nothing is sent");
+
+        await ingest.UpsertClientsAsync(f.Ctx, [new("c9", "NEW", "Renamed Client")]);
+        tenant.UpsertCalls.Should().Be(2);
+
+        tenant.Outage = true;
+        var result = await ingest.UpsertClientsAsync(f.Ctx, [new("c10", "TWO", "Second Client")]);
+        result.Rejected.Should().Be(0);
+        (await f.Db.Clients.CountAsync()).Should().Be(2, "the client is saved here whatever Tenant Service does");
     }
 
     [Fact]
