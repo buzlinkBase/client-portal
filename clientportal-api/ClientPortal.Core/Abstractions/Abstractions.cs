@@ -63,9 +63,6 @@ public interface IEmailSender
 public sealed record IdentitySession(
     string AccessToken, DateTime AccessTokenExpiresAt, string RefreshToken, DateTime RefreshTokenExpiresAt, Guid AccountId, string Email);
 
-/// <summary><see cref="Created"/> is false when the email already had an account, which is then left exactly as it was.</summary>
-public sealed record EnsuredAccount(Guid AccountId, bool Created);
-
 /// <summary>
 /// Who people are and how they prove it: passwords, lockout, sessions and reset links belong to the platform's AuthApi, not the
 /// portal. The portal decides what a signed-in person may do (their client, roles and sites).
@@ -77,7 +74,6 @@ public interface IIdentityProvider
     Task LogoutAsync(string refreshToken, CancellationToken ct = default);
     Task ForgotPasswordAsync(string email, CancellationToken ct = default);
     Task ResetPasswordAsync(string email, string token, string newPassword, CancellationToken ct = default);
-    Task<EnsuredAccount> EnsureAccountAsync(string email, string fullName, string password, CancellationToken ct = default);
 }
 
 /// <summary>The address of the person whose request is being handled, so the identity service can rate-limit people rather than this one server.</summary>

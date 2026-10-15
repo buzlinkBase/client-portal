@@ -29,7 +29,7 @@ public class CollectionsFixture : BillingFixture
         Disputes = new DisputeService(Db, Memos, activity, clock);
         Collections = new CollectionsService(Db, Email, opts, activity, clock);
         Certificates = new Withholding2307Service(Db, Files, activity, opts, clock);
-        Statements = new StatementService(Db, Email, clock);
+        Statements = new StatementService(Db, Email);
         Accountant = Agency("Accountant", AgencyPermissions.BillingView, AgencyPermissions.BillingManage, AgencyPermissions.BillingApprove, AgencyPermissions.BillingIssue);
     }
 

@@ -62,7 +62,6 @@ public interface ITenantAccess
     Task<IReadOnlyList<TenantMember>> ListMembersAsync(Guid actingAccount, Guid clientId, CancellationToken ct = default);
     Task SetMemberRolesAsync(Guid actingAccount, Guid clientId, Guid membershipId, IReadOnlyCollection<Guid> roleIds, CancellationToken ct = default);
     Task SetMemberActiveAsync(Guid actingAccount, Guid clientId, Guid membershipId, bool active, CancellationToken ct = default);
-    Task RemoveMemberAsync(Guid actingAccount, Guid clientId, Guid membershipId, CancellationToken ct = default);
 
     Task<IReadOnlyList<TenantRole>> ListRolesAsync(Guid actingAccount, Guid clientId, CancellationToken ct = default);
 

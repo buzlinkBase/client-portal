@@ -148,28 +148,12 @@ public class IdentityProviderTests
     }
 
     [Fact]
-    public async Task Creating_an_account_presents_the_service_key_and_reads_the_result()
-    {
-        var (provider, handler) = Make((_, _) => Json(HttpStatusCode.OK, """{"status":200,"message":"Success","data":{"accountId":"3f2b8d0e-2c3d-4d0f-9d0a-1b2c3d4e5f60","created":true}}"""));
-
-        var result = await provider.EnsureAccountAsync("new@client.test", "New Person", "Secret!123");
-
-        result.Should().Be(new EnsuredAccount(Guid.Parse("3f2b8d0e-2c3d-4d0f-9d0a-1b2c3d4e5f60"), true));
-        var (request, body) = handler.Calls.Single();
-        request.RequestUri!.AbsolutePath.Should().Be("/api/v1/portal/auth/accounts");
-        request.Headers.GetValues("X-Portal-Key").Should().Equal("svc-key");
-        JsonDocument.Parse(body).RootElement.GetProperty("fullName").GetString().Should().Be("New Person");
-    }
-
-    [Fact]
     public async Task Without_a_service_key_nothing_is_sent_to_authapi()
     {
         var (provider, handler) = Make((_, _) => Json(HttpStatusCode.OK, "{}"), serviceKey: "");
 
-        var accounts = () => provider.EnsureAccountAsync("new@client.test", "New", "Secret!123");
         var login = () => provider.LoginAsync("new@client.test", "x");
 
-        (await accounts.Should().ThrowAsync<PortalException>()).Which.Status.Should().Be(503);
         (await login.Should().ThrowAsync<PortalException>()).Which.Status.Should().Be(503);
         handler.Calls.Should().BeEmpty();
     }

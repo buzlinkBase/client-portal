@@ -33,12 +33,6 @@ public sealed class AuthApiIdentityProvider(HttpClient http, IOptions<ClientAuth
     public async Task ResetPasswordAsync(string email, string token, string newPassword, CancellationToken ct = default) =>
         await SendAsync("reset-password", new { email, token, newPassword }, ct);
 
-    public async Task<EnsuredAccount> EnsureAccountAsync(string email, string fullName, string password, CancellationToken ct = default)
-    {
-        var data = await SendAsync("accounts", new { email, fullName, password }, ct);
-        return new EnsuredAccount(data.GetProperty("accountId").GetGuid(), data.GetProperty("created").GetBoolean());
-    }
-
     private static IdentitySession ToSession(JsonElement data) => new(
         data.GetProperty("accessToken").GetString()!,
         data.GetProperty("accessTokenExpiresAtUtc").GetDateTime().ToUniversalTime(),

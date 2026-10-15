@@ -1,18 +1,8 @@
-using System.Security.Cryptography;
-using System.Text;
 using ClientPortal.Core.Abstractions;
 using ClientPortal.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace ClientPortal.Core.Security;
-
-public static class TokenHasher
-{
-    public static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-
-    public static string Hash(string token) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
-}
 
 public static class ClientClaims
 {

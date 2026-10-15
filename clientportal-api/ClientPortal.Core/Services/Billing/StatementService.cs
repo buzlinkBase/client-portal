@@ -21,7 +21,7 @@ public interface IStatementService
 /// invoices and debit memos, credited amounts are credit memos and confirmed payments (a post-dated or bounced check is not counted).
 /// A client user sees only the invoices that were made visible to the portal.
 /// </summary>
-public sealed class StatementService(IPortalDb db, IEmailSender email, TimeProvider clock) : IStatementService
+public sealed class StatementService(IPortalDb db, IEmailSender email) : IStatementService
 {
     public async Task<StatementDto> BuildAsync(Actor actor, Guid? clientId, DateOnly from, DateOnly to, CancellationToken ct = default)
     {

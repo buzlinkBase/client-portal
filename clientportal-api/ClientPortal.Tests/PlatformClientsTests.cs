@@ -133,19 +133,17 @@ public class PlatformClientsTests
     }
 
     [Fact]
-    public async Task Changing_a_members_roles_status_and_removing_them_use_their_own_endpoints()
+    public async Task Changing_a_members_roles_and_status_use_their_own_endpoints()
     {
         var (client, handler) = Tenants((_, _) => Json(HttpStatusCode.OK, Envelope("null")));
         var membership = Guid.NewGuid();
 
         await client.SetMemberRolesAsync(Acting, Client, membership, [RoleA]);
         await client.SetMemberActiveAsync(Acting, Client, membership, false);
-        await client.RemoveMemberAsync(Acting, Client, membership);
 
         handler.Calls.Select(c => (c.Request.Method.Method, c.Request.RequestUri!.AbsolutePath)).Should().Equal(
             ("PUT", $"/api/v1/internal/clients/{Client}/members/{membership}/roles"),
-            ("PATCH", $"/api/v1/internal/clients/{Client}/members/{membership}/status"),
-            ("DELETE", $"/api/v1/internal/clients/{Client}/members/{membership}"));
+            ("PATCH", $"/api/v1/internal/clients/{Client}/members/{membership}/status"));
         JsonDocument.Parse(handler.Calls[0].Body).RootElement.GetProperty("roleIds")[0].GetGuid().Should().Be(RoleA);
         JsonDocument.Parse(handler.Calls[1].Body).RootElement.GetProperty("status").GetString().Should().Be("Inactive");
         handler.Calls.Should().OnlyContain(c => c.Request.Headers.GetValues("X-Acting-User-Id").Single() == Acting.ToString());

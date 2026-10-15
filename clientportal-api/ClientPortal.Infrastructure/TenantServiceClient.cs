@@ -62,9 +62,6 @@ public sealed class TenantServiceClient(HttpClient http, IOptions<TenantServiceS
     public async Task SetMemberActiveAsync(Guid actingAccount, Guid clientId, Guid membershipId, bool active, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Patch, $"{Clients}/{clientId}/members/{membershipId}/status", new { status = active ? "Active" : "Inactive" }, actingAccount, ct);
 
-    public async Task RemoveMemberAsync(Guid actingAccount, Guid clientId, Guid membershipId, CancellationToken ct = default) =>
-        await SendAsync(HttpMethod.Delete, $"{Clients}/{clientId}/members/{membershipId}", null, actingAccount, ct);
-
     public async Task<IReadOnlyList<TenantRole>> ListRolesAsync(Guid actingAccount, Guid clientId, CancellationToken ct = default) =>
         Items(await SendAsync(HttpMethod.Get, $"{Clients}/{clientId}/roles", null, actingAccount, ct)).Select(ToRole).ToList();
 

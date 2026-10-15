@@ -100,13 +100,6 @@ public sealed class FakeIdentity : IIdentityProvider, ISigningKeyResolver
         return Task.CompletedTask;
     }
 
-    public Task<EnsuredAccount> EnsureAccountAsync(string email, string fullName, string password, CancellationToken ct = default)
-    {
-        if (_accounts.TryGetValue(email, out var existing))
-            return Task.FromResult(new EnsuredAccount(existing.Id, false));
-        return Task.FromResult(new EnsuredAccount(AddAccount(email, password), true));
-    }
-
     private IdentitySession NewSession(Guid accountId, string email)
     {
         var refresh = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();

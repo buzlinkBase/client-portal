@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.Extensions.Configuration;
 
 namespace ClientPortal.Infrastructure;
 
@@ -10,13 +11,40 @@ namespace ClientPortal.Infrastructure;
 /// </summary>
 public sealed class PortalDbContextFactory : IDesignTimeDbContextFactory<PortalDbContext>
 {
+    // ClientPortal.Api.csproj's <UserSecretsId>. Infrastructure can't reference the API project
+    // (the API references Infrastructure), so its secrets are loaded by id.
+    private const string ApiUserSecretsId = "6c29cdc7-b056-47ef-ab67-941a62741858";
+    private const string ApiFolder = "ClientPortal.Api";
+
     public PortalDbContext CreateDbContext(string[] args)
     {
-        var connection = Environment.GetEnvironmentVariable("PORTAL_CONNECTION")
-                         ?? "Server=localhost;Database=clientportal;User=root;Password=;";
-        var options = new DbContextOptionsBuilder<PortalDbContext>()
-            .UseMySql(connection, new MySqlServerVersion(new Version(8, 0, 36)))
-            .Options;
-        return new PortalDbContext(options);
+        var configuration = new ConfigurationBuilder()
+            .SetBasePath(ApiProjectDirectory())
+            .AddJsonFile("appsettings.Development.json", optional: true)
+            .AddUserSecrets(ApiUserSecretsId)
+            .AddEnvironmentVariables()
+            .Build();
+
+        var connectionString = configuration.GetConnectionString("PortalConnection");
+        if (string.IsNullOrEmpty(connectionString))
+        {
+            throw new InvalidOperationException(
+                "Could not find 'PortalConnection'. Set it in ClientPortal.Api/appsettings.Development.json, the API's " +
+                "user secrets (ConnectionStrings:PortalConnection) or the ConnectionStrings__PortalConnection env var.");
+        }
+
+        var optionsBuilder = new DbContextOptionsBuilder<PortalDbContext>();
+        var serverVersion = new MySqlServerVersion(new Version(8, 4, 8));
+        optionsBuilder.UseMySql(connectionString, serverVersion);
+        return new PortalDbContext(optionsBuilder.Options);
+    }
+
+    // The EF tools run from this project's or the API project's directory; either way the API's
+    // settings sit in the sibling API folder.
+    private static string ApiProjectDirectory()
+    {
+        var currentDirectory = Directory.GetCurrentDirectory();
+        var sibling = Path.GetFullPath(Path.Combine(currentDirectory, "..", ApiFolder));
+        return Directory.Exists(sibling) ? sibling : currentDirectory;
     }
 }

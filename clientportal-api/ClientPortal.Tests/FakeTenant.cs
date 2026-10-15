@@ -149,13 +149,6 @@ public sealed class FakeTenant(FakeIdentity identity) : ITenantAccess, IInvitati
         return Task.CompletedTask;
     }
 
-    public Task RemoveMemberAsync(Guid actingAccount, Guid clientId, Guid membershipId, CancellationToken ct = default)
-    {
-        Authorize(actingAccount, clientId, Permissions.UsersManage);
-        _members.RemoveAll(m => m.MembershipId == membershipId && m.ClientId == clientId);
-        return Task.CompletedTask;
-    }
-
     public Task<IReadOnlyList<TenantRole>> ListRolesAsync(Guid actingAccount, Guid clientId, CancellationToken ct = default)
     {
         EnsureBuiltIns();
