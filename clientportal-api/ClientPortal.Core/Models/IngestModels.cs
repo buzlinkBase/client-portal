@@ -28,6 +28,12 @@ public sealed record DtrIngest(
     bool OvertimeApproved,
     IReadOnlyList<PunchIngest>? Punches);
 
+/// <summary>The agency's name and logo, as its HRIS company has them. A missing logo means "no logo" (the full state is sent each time).</summary>
+public sealed record BrandingIngest(string? Name, string? LogoBase64);
+
+/// <summary>What a browser needs to show the agency's brand. <see cref="Version"/> changes with the logo, for caching.</summary>
+public sealed record BrandingDto(Guid AgencyId, string Name, bool HasLogo, int Version);
+
 public sealed record IngestRowError(string ExternalId, string Error);
 public sealed record IngestResult(int Accepted, int Rejected, IReadOnlyList<IngestRowError> Errors);
 

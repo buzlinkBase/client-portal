@@ -19,6 +19,7 @@ public class OpsFixture : DtrFixture
     public RatingService Ratings { get; }
     public ManpowerService Manpower { get; }
     public MemoryFileStore Files { get; } = new();
+    public RecordingLive Live { get; } = new();
     public Actor Ops { get; }
     public Actor OpsViewer { get; }
     public static readonly UploadedFile Pdf = new("licence.pdf", "application/pdf", BillingFixture.Pdf);
@@ -29,7 +30,7 @@ public class OpsFixture : DtrFixture
         var opts = Options.Create(new PortalSettings());
         var activity = new ActivityRecorder(Db, clock);
         Vault = new VaultService(Db, Files, activity, opts, clock);
-        Notices = new NoticeService(Db, activity, clock);
+        Notices = new NoticeService(Db, activity, clock, new NotificationService(Db, Live, clock));
         Ratings = new RatingService(Db, clock);
         Manpower = new ManpowerService(Db, activity, clock);
         Ops = Agency("Ops", AgencyPermissions.OperationsView, AgencyPermissions.OperationsManage);

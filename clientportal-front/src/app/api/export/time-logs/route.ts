@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ApiError } from "@/server/api-client";
+import { ApiError, CLIENT_HEADER } from "@/server/api-client";
 import { env } from "@/server/env";
 import { withSession } from "@/server/with-session";
 
@@ -15,11 +15,15 @@ export async function GET(request: NextRequest) {
 
   return withSession(
     request,
-    async (token) => {
+    async (token, clientId) => {
       const url = `${env().portalApiUrl.replace(/\/+$/, "")}/api/v1/dtr/export.csv?${search}`;
       let response: Response;
       try {
-        response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(60_000) });
+        response = await fetch(url, {
+          headers: { Authorization: `Bearer ${token}`, [CLIENT_HEADER]: clientId },
+          cache: "no-store",
+          signal: AbortSignal.timeout(60_000),
+        });
       } catch {
         throw new ApiError(502, "Can't reach the portal service. Try again in a moment.");
       }

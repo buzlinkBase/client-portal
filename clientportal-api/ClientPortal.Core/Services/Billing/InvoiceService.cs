@@ -47,7 +47,8 @@ public sealed class InvoiceService(
     IInvoiceMailer mailer,
     IActivityRecorder activity,
     IOptions<PortalSettings> options,
-    TimeProvider clock) : IInvoiceService
+    TimeProvider clock,
+    INotificationService? notifications = null) : IInvoiceService
 {
     private readonly PortalSettings _s = options.Value;
 
@@ -366,6 +367,12 @@ public sealed class InvoiceService(
 
         activity.Record(invoice.AgencyId, invoice.ClientId, actor.UserId, "invoice.issued", "invoice", $"{invoice.Number} {invoice.Delivery}", entityId: invoice.Id, actorName: actor.Name);
         await db.SaveChangesAsync(ct);
+
+        // The client's people see it on the bell (and live, if they have the portal open) when it is theirs to see.
+        if (notifications is not null && invoice.ShowInPortal)
+            await notifications.NotifyClientAsync(
+                invoice.AgencyId, invoice.ClientId, "invoice.issued", $"Invoice {invoice.Number} was issued", $"Total {invoice.Total:N2}, due {invoice.DueDate:MMM d, yyyy}.",
+                $"/invoices/{invoice.Id}", Permissions.InvoicesView, invoice.Id, ct);
         return await DetailAsync(invoice, true, ct);
     }
 

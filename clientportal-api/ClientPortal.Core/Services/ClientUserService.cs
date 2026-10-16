@@ -43,6 +43,9 @@ public interface IClientUserService
     Task<UserDto> SetActiveAsync(Actor actor, Guid userId, bool active, CancellationToken ct = default);
     Task<UserDto> SetClientAdminAsync(Actor actor, Guid userId, bool isAdmin, CancellationToken ct = default);
     Task ResetAccessAsync(Actor actor, Guid userId, CancellationToken ct = default);
+
+    /// <summary>Takes someone who has accepted out of the client altogether (a pending invitation is revoked instead).</summary>
+    Task RemoveAsync(Actor actor, Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -61,7 +64,8 @@ public sealed class ClientUserService(
     IIdentityProvider identity,
     ClientAccessCache cache,
     IActivityRecorder activity,
-    TimeProvider clock) : IClientUserService
+    TimeProvider clock,
+    IClientDirectory directory) : IClientUserService
 {
     public async Task<IReadOnlyList<UserDto>> ListAsync(Actor actor, Guid? clientId, CancellationToken ct = default)
     {
@@ -87,7 +91,16 @@ public sealed class ClientUserService(
 
     public async Task<UserDto> InviteAsync(Actor actor, Guid? clientId, InviteUserRequest request, CancellationToken ct = default)
     {
-        var client = await ClientScope.ResolveAsync(db, actor, clientId, ct);
+        Client client;
+        if (request.HrisClient is { } hris)
+        {
+            // Agency staff inviting for a client HRIS has and the portal may not: the portal's copy is made (and switched on) first, under HRIS's id.
+            if (!actor.IsAgency)
+                throw new PortalException("Forbidden.", 403);
+            client = await directory.EnsureAsync(actor.AgencyId, hris, activate: true, ct);
+        }
+        else
+            client = await ClientScope.ResolveAsync(db, actor, clientId, ct);
         ClientScope.Require(actor, Permissions.UsersInvite);
 
         var email = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
@@ -105,6 +118,7 @@ public sealed class ClientUserService(
         if (roleIds.Count == 0)
             throw new PortalException("Choose at least one role for the new user.");
         await EnsureSitesBelongAsync(client.Id, siteIds, ct);
+        await EnsureMayGiveSitesAsync(actor, siteIds, ct);
 
         // Auth Service sends it, after Tenant Service has said this person may invite this one with these roles; a refusal leaves nothing behind here.
         var fullName = request.FullName.Trim();
@@ -167,6 +181,7 @@ public sealed class ClientUserService(
         ClientScope.Require(actor, Permissions.UsersAssignRoles);
         var user = await LoadAsync(actor, userId, ct);
         await EnsureSitesBelongAsync(user.ClientId, request.SiteIds, ct);
+        await EnsureMayGiveSitesAsync(actor, request.SiteIds, ct);
 
         var now = clock.GetUtcNow().UtcDateTime;
         db.UserSites.RemoveRange(db.UserSites.Where(s => s.UserId == user.Id));
@@ -190,6 +205,25 @@ public sealed class ClientUserService(
         user.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(ct);
         return await MapMemberAsync(actor, user, ct);
+    }
+
+    public async Task RemoveAsync(Actor actor, Guid userId, CancellationToken ct = default)
+    {
+        ClientScope.Require(actor, Permissions.UsersManage);
+        var user = await LoadAsync(actor, userId, ct);
+        var member = await MemberOfAsync(actor, user, ct);
+
+        // Tenant Service enforces who may remove whom (nobody removes themselves, an admin is only removed by someone who holds what an admin
+        // holds, the client keeps one active admin) and refuses with its reason.
+        await tenant.RemoveMemberAsync(actor.Account, user.ClientId, member.MembershipId, ct);
+        cache.Invalidate(member.AccountId, user.ClientId);
+
+        // Their row stays: it is their id in what they already did here (sign-offs, disputes raised, activity). Without a membership it is never
+        // listed, and the sites they could see are gone, so being invited again starts them from nothing.
+        db.UserSites.RemoveRange(db.UserSites.Where(s => s.UserId == user.Id));
+        user.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        activity.Record(user.AgencyId, user.ClientId, actor.UserId, "user.removed", "user", user.Email);
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<UserDto> SetClientAdminAsync(Actor actor, Guid userId, bool isAdmin, CancellationToken ct = default)
@@ -271,6 +305,19 @@ public sealed class ClientUserService(
             throw new PortalException("One or more sites do not belong to this client.");
     }
 
+    /// <summary>
+    /// The same ceiling as roles, for sites: someone who sees only some of the client's sites can't hand out the rest. Client Admins and
+    /// agency staff see them all, so they are unaffected.
+    /// </summary>
+    private async Task EnsureMayGiveSitesAsync(Actor actor, IReadOnlyCollection<Guid> siteIds, CancellationToken ct)
+    {
+        if (siteIds.Count == 0 || actor.IsAgency || actor.IsClientAdmin)
+            return;
+        var mine = await db.UserSites.Where(a => a.UserId == actor.UserId).Select(a => a.SiteId).ToListAsync(ct);
+        if (siteIds.Any(id => !mine.Contains(id)))
+            throw new PortalException("You can only give access to sites you have access to yourself.", 403);
+    }
+
     private void AddSites(ClientUser user, IEnumerable<Guid> siteIds, DateTime now)
     {
         foreach (var siteId in siteIds.Distinct())
@@ -325,7 +372,7 @@ public sealed class ClientUserService(
             var siteIds = sites.Where(s => s.UserId == r.User.Id).Select(s => s.SiteId).ToList();
             if (r.Member is { } m)
                 return new UserDto(r.User.Id, r.User.Email, m.FullName ?? r.User.FullName, m.IsActive, m.Roles.Any(x => x.Name == TenantRoleNames.ClientAdmin),
-                    false, r.User.LastLoginAt, m.Roles.Select(x => x.Id).ToList(), siteIds);
+                    false, r.User.LastLoginAt, m.Roles.Select(x => x.Id).ToList(), siteIds, m.RevokedIndividually);
 
             var invite = r.Invite!;
             return new UserDto(r.User.Id, r.User.Email, invite.Name ?? r.User.FullName, true, invite.RoleIds.Contains(adminRoleId),

@@ -4,7 +4,7 @@ import { checkRequest, clientIp } from "@/server/request-guard";
 import { withSession } from "@/server/with-session";
 
 /** The only API areas the browser may reach through this proxy. */
-const ALLOWED_AREAS = new Set(["users", "roles", "sites", "dtr", "dtr-periods", "portal", "payments", "disputes", "statements", "vault", "notices", "ratings", "manpower"]);
+const ALLOWED_AREAS = new Set(["users", "roles", "sites", "dtr", "dtr-periods", "portal", "payments", "disputes", "statements", "vault", "notices", "ratings", "manpower", "notifications"]);
 const SEGMENT = /^[A-Za-z0-9._~-]+$/;
 
 type Context = { params: Promise<{ path: string[] }> };
@@ -28,7 +28,7 @@ async function handle(request: NextRequest, { params }: Context): Promise<NextRe
 
   return withSession(
     request,
-    (token) => callApi(target, { method: request.method, token, rawBody: body, forwardedFor }),
+    (token, clientId) => callApi(target, { method: request.method, token, rawBody: body, forwardedFor, clientId }),
     (result) => (result.status === 204 || result.data === undefined ? new NextResponse(null, { status: 204 }) : NextResponse.json(result.data)),
   );
 }

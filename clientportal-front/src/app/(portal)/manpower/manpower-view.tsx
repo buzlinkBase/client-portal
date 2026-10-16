@@ -1,13 +1,12 @@
 "use client";
 
 import { PlusOutlined } from "@ant-design/icons";
-import { App, Button, DatePicker, Form, Input, InputNumber, Modal, Radio, Select, Table, Tag, TimePicker } from "antd";
+import { App, Button, Form, Input, InputNumber, Modal, Radio, Select, Table, Tag, TimePicker } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useState } from "react";
 import { useCancelManpower, useCreateManpower, useManpower, useSites } from "@/lib/queries";
 import type { ManpowerRequest, ManpowerStatus } from "@/lib/types";
-
-const { RangePicker } = DatePicker;
+import { MobileRangePicker } from "@/components/mobile-range-picker";
 
 const STATUS: Record<ManpowerStatus, { color: string; label: string }> = {
   Pending: { color: "orange", label: "Waiting for a decision" },
@@ -146,7 +145,7 @@ export function ManpowerView() {
             <Select placeholder="Choose a site" options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))} />
           </Form.Item>
           <Form.Item label="Dates" name="dates" rules={[{ required: true, message: "Choose the dates." }]}>
-            <RangePicker className="w-full" disabledDate={(d) => d.isBefore(dayjs(), "day")} />
+            <MobileRangePicker className="w-full" disabledDate={(d) => d.isBefore(dayjs(), "day")} />
           </Form.Item>
           <Form.Item label="Hours (optional)" name="times">
             <TimePicker.RangePicker className="w-full" format="HH:mm" minuteStep={15} />

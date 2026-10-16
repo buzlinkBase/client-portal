@@ -62,6 +62,20 @@ public class AgencySetting : BaseEntity
     public string VaultAlertEmails { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// How the agency presents itself to its clients: the name and logo of its HRIS company, pushed by HRIS (see the ingest endpoint). One row
+/// per agency. The logo is a small image kept with the row (PNG, JPEG or WebP; never SVG, which can carry script).
+/// </summary>
+public class AgencyBranding : BaseEntity
+{
+    public string Name { get; set; } = string.Empty;
+    public string? LogoContentType { get; set; }
+    public byte[]? Logo { get; set; }
+
+    /// <summary>Changes whenever the name or logo does, so a browser knows when to fetch the logo again.</summary>
+    public int Version { get; set; }
+}
+
 /// <summary>Remembers that an expiry alert for a document and warning step was sent, so each step is sent once.</summary>
 public class ExpiryAlertLog : BaseEntity
 {

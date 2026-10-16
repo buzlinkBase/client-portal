@@ -20,8 +20,14 @@ public interface IDisputeService
 /// A client flags part of an invoice; the agency reviews, talks it through in a comment thread, then either accepts it (issuing a credit memo, or
 /// pointing to a corrected invoice) or declines it with an explanation. While a dispute is open its amount is held back from payment reminders.
 /// </summary>
-public sealed class DisputeService(IPortalDb db, IMemoService memos, IActivityRecorder activity, TimeProvider clock) : IDisputeService
+public sealed class DisputeService(IPortalDb db, IMemoService memos, IActivityRecorder activity, TimeProvider clock, INotificationService? notifications = null) : IDisputeService
 {
+    // The client hears about what the agency does with their dispute; what the client does is the agency's to see in the HRIS.
+    private Task TellClientAsync(Dispute dispute, string title, string? body, CancellationToken ct) =>
+        notifications is null
+            ? Task.CompletedTask
+            : notifications.NotifyClientAsync(dispute.AgencyId, dispute.ClientId, "dispute.updated", title, body, "/disputes", Permissions.DisputesView, dispute.Id, ct);
+
     public async Task<IReadOnlyList<DisputeSummaryDto>> ListAsync(Actor actor, Guid? clientId, DisputeStatus? status, CancellationToken ct = default)
     {
         var q = db.Disputes.Where(d => d.AgencyId == actor.AgencyId);
@@ -87,6 +93,8 @@ public sealed class DisputeService(IPortalDb db, IMemoService memos, IActivityRe
             AgencyId = dispute.AgencyId, DisputeId = dispute.Id, Author = actor.Name, FromAgency = actor.IsAgency, Body = body, At = now, CreatedAt = now, UpdatedAt = now,
         });
         await db.SaveChangesAsync(ct);
+        if (actor.IsAgency)
+            await TellClientAsync(dispute, "The agency replied to your dispute", body.Length <= 200 ? body : body[..200], ct);
         return await DetailAsync(dispute, ct);
     }
 
@@ -100,6 +108,7 @@ public sealed class DisputeService(IPortalDb db, IMemoService memos, IActivityRe
         dispute.Status = DisputeStatus.UnderReview;
         dispute.UpdatedAt = Now();
         await db.SaveChangesAsync(ct);
+        await TellClientAsync(dispute, "Your dispute is under review", null, ct);
         return await DetailAsync(dispute, ct);
     }
 
@@ -145,6 +154,7 @@ public sealed class DisputeService(IPortalDb db, IMemoService memos, IActivityRe
 
         activity.Record(dispute.AgencyId, dispute.ClientId, actor.UserId, request.Accept ? "dispute.resolved" : "dispute.declined", "dispute", outcome, entityId: dispute.InvoiceId, actorName: actor.Name);
         await db.SaveChangesAsync(ct);
+        await TellClientAsync(dispute, request.Accept ? "Your dispute was resolved" : "Your dispute was declined", outcome.Length <= 200 ? outcome : outcome[..200], ct);
         return await DetailAsync(dispute, ct);
     }
 

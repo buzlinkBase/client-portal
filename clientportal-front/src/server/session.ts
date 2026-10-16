@@ -1,6 +1,6 @@
 import "server-only";
 import { EncryptJWT, jwtDecrypt } from "jose";
-import type { AuthResult, SessionUser } from "@/lib/types";
+import type { AuthResult, ClientChoice, SessionUser } from "@/lib/types";
 import { env } from "./env";
 
 export const SESSION_COOKIE = "cp_session";
@@ -16,7 +16,10 @@ export interface Session {
   refreshToken: string;
   /** Epoch ms. */
   refreshExpiresAt: number;
+  /** The client this session is working in (`user.clientId`) with that client's permissions. */
   user: SessionUser;
+  /** Every client the person can switch between; one entry for someone in a single client. */
+  clients: ClientChoice[];
 }
 
 export function sessionFrom(result: AuthResult): Session {
@@ -26,6 +29,7 @@ export function sessionFrom(result: AuthResult): Session {
     refreshToken: result.refreshToken,
     refreshExpiresAt: Date.parse(result.refreshExpiresAt),
     user: result.user,
+    clients: result.clients?.length ? result.clients : [{ id: result.user.clientId, name: "" }],
   };
 }
 
@@ -42,7 +46,9 @@ export async function openSession(token: string | undefined): Promise<Session | 
   try {
     const { payload } = await jwtDecrypt(token, env().sessionKey, { contentEncryptionAlgorithms: ["A256GCM"], keyManagementAlgorithms: ["dir"] });
     const session = payload.session as Session | undefined;
-    return session && session.refreshExpiresAt > Date.now() ? session : null;
+    if (!session || session.refreshExpiresAt <= Date.now()) return null;
+    // A cookie sealed before the client switcher existed has no list: it is just the one client it was signed in to.
+    return { ...session, clients: session.clients ?? [{ id: session.user.clientId, name: "" }] };
   } catch {
     // Tampered, expired, or sealed under a rotated secret: all mean "not signed in".
     return null;
@@ -66,3 +72,11 @@ export function cookieOptions(maxAgeSeconds: number) {
 }
 
 export const clearedCookie = () => cookieOptions(0);
+
+/**
+ * The client the person last worked in, kept after they sign out so the next sign-in opens it. Only a hint (the API ignores it if they no
+ * longer belong to that client), so it carries no secret and outliving the session does no harm; it is dropped only when the browser clears it.
+ */
+export const CLIENT_PREFERENCE_COOKIE = "cp_client";
+
+export const clientPreferenceOptions = () => cookieOptions(60 * 60 * 24 * 365);

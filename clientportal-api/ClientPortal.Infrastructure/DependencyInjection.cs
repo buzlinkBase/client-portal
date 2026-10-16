@@ -1,4 +1,5 @@
 using ClientPortal.Core.Abstractions;
+using ClientPortal.Core.Security;
 using MassTransit;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
@@ -58,20 +59,38 @@ public static class DependencyInjection
         {
             services.AddMassTransit(x =>
             {
-                // Hears Tenant Service's "what this person may do changed", to drop what was remembered about them.
-                x.AddConsumer<ClientMembershipChangedConsumer>();
+                // Hears HRIS's "a client changed", so the portal's copy (and its users' access) follows HRIS without anyone setting a client up here.
+                x.AddConsumer<ClientChangedConsumer>();
+                // Hears Tenant Service's "what this person may do changed" and the portal's own live signals. Every instance must hear each one
+                // (it holds its own browsers and remembered answers), so it is bound to a queue of its own below rather than the shared one.
+                x.AddConsumer<LivePushConsumer>();
                 x.UsingRabbitMq((context, cfg) =>
                 {
                     cfg.Host(new Uri(broker.Uri));
                     cfg.SetQuorumQueue();
-                    cfg.ConfigureEndpoints(context);
+                    cfg.UseMessageRetry(r => r.Exponential(5, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(2)));
+                    cfg.ConfigureEndpoints(context, filter => filter.Exclude<LivePushConsumer>());
+
+                    // One queue per running instance, gone when it stops: a signal is only useful to browsers connected right now, so
+                    // nothing is kept for an instance that isn't there, and a restart doesn't replay old signals. Quorum queues can't be
+                    // temporary, so this one is explicitly a classic, non-durable, auto-delete queue.
+                    cfg.ReceiveEndpoint($"clientportal-live-{Environment.MachineName}-{Guid.NewGuid():N}", e =>
+                    {
+                        e.Durable = false;
+                        e.AutoDelete = true;
+                        e.SetQueueArgument("x-queue-type", "classic");
+                        e.ConfigureConsumer<LivePushConsumer>(context);
+                    });
                 });
             });
             services.AddScoped<IEmailSender, NotificationEmailSender>();
+            services.AddScoped<ILiveEvents, BusLiveEvents>();
         }
         else
         {
             services.AddScoped<IEmailSender, LoggingEmailSender>();
+            // No broker: one server, so the signals go straight to the browsers connected to it.
+            services.AddScoped<ILiveEvents, DirectLiveEvents>();
         }
         services.AddSingleton<IFileStore>(_ => new LocalFileStore(config["Storage:Root"] ?? Path.Combine(AppContext.BaseDirectory, "App_Data", "files")));
         return services;

@@ -9,7 +9,6 @@ namespace ClientPortal.Core.Services;
 public interface IAgencyClientService
 {
     Task<IReadOnlyList<ClientDto>> ListAsync(Actor actor, CancellationToken ct = default);
-    Task<ClientDto> CreateAsync(Actor actor, CreateClientRequest request, CancellationToken ct = default);
     Task<ClientDto> SetActiveAsync(Actor actor, Guid clientId, bool active, CancellationToken ct = default);
     Task<IReadOnlyDictionary<PortalModule, bool>> GetModulesAsync(Actor actor, Guid clientId, CancellationToken ct = default);
     Task<IReadOnlyDictionary<PortalModule, bool>> SetModulesAsync(Actor actor, Guid clientId, SetModulesRequest request, CancellationToken ct = default);
@@ -17,9 +16,13 @@ public interface IAgencyClientService
     Task<IReadOnlyList<SiteDto>> ListSitesAsync(Actor actor, Guid? clientId, CancellationToken ct = default);
 }
 
-/// <summary>Agency-side administration of client companies: creation, module switches and sites.</summary>
+/// <summary>
+/// Agency-side administration of client companies: switching them on and off, module switches and sites. Clients themselves are not made here:
+/// HRIS is where they are kept, and <see cref="ClientDirectory"/> makes the portal's copy (from HRIS's message, or the first invite).
+/// </summary>
 public sealed class AgencyClientService(
-    IPortalDb db, ITenantAccess tenant, IInvitations invitations, ClientAccessCache cache, IActivityRecorder activity, TimeProvider clock) : IAgencyClientService
+    IPortalDb db, ITenantAccess tenant, ClientAccessCache cache, IActivityRecorder activity, TimeProvider clock,
+    ILiveEvents? live = null) : IAgencyClientService
 {
     public async Task<IReadOnlyList<ClientDto>> ListAsync(Actor actor, CancellationToken ct = default)
     {
@@ -28,63 +31,33 @@ public sealed class AgencyClientService(
             .Select(c => new ClientDto(c.Id, c.Code, c.Name, c.ExternalId, c.IsActive)).ToListAsync(ct);
     }
 
-    public async Task<ClientDto> CreateAsync(Actor actor, CreateClientRequest request, CancellationToken ct = default)
-    {
-        RequireAgency(actor);
-        var code = (request.Code ?? string.Empty).Trim().ToUpperInvariant();
-        var name = (request.Name ?? string.Empty).Trim();
-        var adminEmail = (request.AdminEmail ?? string.Empty).Trim().ToLowerInvariant();
-        if (code.Length == 0 || name.Length == 0 || !adminEmail.Contains('@') || string.IsNullOrWhiteSpace(request.AdminName))
-            throw new PortalException("Code, name and the first admin's name and email are required.");
-        if (await db.Clients.AnyAsync(c => c.AgencyId == actor.AgencyId && c.Code == code, ct))
-            throw new PortalException("A client with this code already exists.", 409);
-
-        var now = clock.GetUtcNow().UtcDateTime;
-        var client = new Client { AgencyId = actor.AgencyId, Code = code, Name = name, ExternalId = request.ExternalId, CreatedAt = now, UpdatedAt = now };
-        db.Clients.Add(client);
-
-        ClientProvisioner.Seed(db, client, request.EnabledModules, now);
-        activity.Record(actor.AgencyId, client.Id, actor.UserId, "client.created", "client", $"{code} {name}");
-        await db.SaveChangesAsync(ct);
-
-        // The client must be known to Tenant Service before anyone can be given a role in it. The built-in roles (Client Admin among them)
-        // are Tenant Service's, the same for every client.
-        await tenant.UpsertClientAsync(client.AgencyId, client.Id, client.ExternalId, client.Name, client.IsActive, ct);
-        try
-        {
-            var adminRole = (await tenant.ListRolesAsync(actor.Account, client.Id, ct))
-                .FirstOrDefault(r => r.IsSystemRole && r.Name == TenantRoleNames.ClientAdmin)
-                ?? throw new PortalException("The Client Admin role is not available right now.", 503);
-            await invitations.InviteAsync(actor.Account, client.Id, adminEmail, request.AdminName.Trim(), [adminRole.Id], ct);
-        }
-        catch (PortalException ex)
-        {
-            throw new PortalException($"The client was created, but its first admin could not be invited: {ex.Message} Send the invitation again from the client's users.", ex.Status);
-        }
-
-        // The invited admin's row waits for them, so the user list shows who has been invited.
-        db.Users.Add(new ClientUser
-        {
-            AgencyId = actor.AgencyId, ClientId = client.Id, Email = adminEmail, FullName = request.AdminName.Trim(),
-            InvitedBy = actor.Name, CreatedAt = now, UpdatedAt = now,
-        });
-        await db.SaveChangesAsync(ct);
-        return new ClientDto(client.Id, client.Code, client.Name, client.ExternalId, client.IsActive);
-    }
-
     /// <summary>Clients created by ingestion start inactive; the agency activates them once they are ready to log in.</summary>
     public async Task<ClientDto> SetActiveAsync(Actor actor, Guid clientId, bool active, CancellationToken ct = default)
     {
         RequireAgency(actor);
         var client = await ClientScope.ResolveAsync(db, actor, clientId, ct);
+        // Tenant Service switches the client's people off with it, and a client that came from ingestion is introduced to it here at the latest.
+        // It goes first: if it fails nothing has changed here, so the portal never says Active while Tenant Service still has everyone locked out.
+        await tenant.UpsertClientAsync(client.AgencyId, client.Id, client.ExternalId, client.Name, active, ct);
+
         client.IsActive = active;
+        client.DeactivatedBy = active ? null : ClientDeactivation.Agency;
         client.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         activity.Record(client.AgencyId, client.Id, actor.UserId, active ? "client.activated" : "client.deactivated", "client", client.Code);
         await db.SaveChangesAsync(ct);
-
-        // Tenant Service switches the client's people off with it, and a client that came from ingestion is introduced to it here at the latest.
-        await tenant.UpsertClientAsync(client.AgencyId, client.Id, client.ExternalId, client.Name, active, ct);
         cache.InvalidateClient(client.Id);
+        if (live is not null)
+        {
+            try
+            {
+                // Open browsers of the client's people ask again at once (they may have just lost access) rather than on their next request.
+                await live.ClientAccessChangedAsync(client.Id, active ? "activated" : "deactivated", ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The change is made; this only makes it felt sooner.
+            }
+        }
         return new ClientDto(client.Id, client.Code, client.Name, client.ExternalId, client.IsActive);
     }
 

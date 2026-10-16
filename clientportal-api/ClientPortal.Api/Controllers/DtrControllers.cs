@@ -14,8 +14,13 @@ namespace ClientPortal.Api.Controllers;
 [Route("api/v{version:apiVersion}/ingest")]
 [Authorize(AuthenticationSchemes = ApiKeyDefaults.Scheme)]
 [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("ingest")]
-public class IngestController(IIngestionService ingest, ClientPortal.Core.Services.Operations.IManpowerService manpower) : ControllerBase
+public class IngestController(
+    IIngestionService ingest, ClientPortal.Core.Services.Operations.IManpowerService manpower, ClientPortal.Core.Services.Operations.IBrandingService branding) : ControllerBase
 {
+    /// <summary>The agency's name and logo, as its HRIS company has them (the last row sent is the current one).</summary>
+    [HttpPut("branding")]
+    public async Task<IngestResult> Branding(IReadOnlyList<BrandingIngest> rows, CancellationToken ct) => await branding.UpsertAsync(User.ToIngestContext(), rows, ct);
+
     /// <summary>Approved manpower requests the scheduling system has not picked up yet.</summary>
     [HttpGet("manpower")]
     public async Task<IReadOnlyList<ClientPortal.Core.Models.DispatchRequestDto>> PendingManpower(CancellationToken ct) => await manpower.PendingDispatchAsync(User.ToIngestContext(), ct);

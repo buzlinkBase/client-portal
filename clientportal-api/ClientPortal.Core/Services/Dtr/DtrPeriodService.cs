@@ -19,7 +19,7 @@ public interface IDtrPeriodService
 }
 
 /// <summary>Agency verifies (and locks) a period of time logs; the client's reviewers flag lines and sign the period off.</summary>
-public sealed class DtrPeriodService(IPortalDb db, IActivityRecorder activity, TimeProvider clock) : IDtrPeriodService
+public sealed class DtrPeriodService(IPortalDb db, IActivityRecorder activity, TimeProvider clock, INotificationService? notifications = null) : IDtrPeriodService
 {
     public async Task<IReadOnlyList<PeriodDto>> ListAsync(Actor actor, Guid? clientId, CancellationToken ct = default)
     {
@@ -73,6 +73,11 @@ public sealed class DtrPeriodService(IPortalDb db, IActivityRecorder activity, T
         }
         activity.Record(client.AgencyId, client.Id, actor.UserId, "dtr.verified", "period", $"{request.From:yyyy-MM-dd}..{request.To:yyyy-MM-dd} {records.Count} logs");
         await db.SaveChangesAsync(ct);
+
+        // The client's reviewers are waiting on this: it is theirs to sign off.
+        if (notifications is not null)
+            await notifications.NotifyClientAsync(client.AgencyId, client.Id, "dtr.verified", "A time-log period is ready for your sign-off",
+                $"{request.From:MMM d} to {request.To:MMM d, yyyy}, {records.Count} time logs.", "/time-logs", Permissions.TimeLogsSignoff, period.Id, ct);
         return Map(period);
     }
 
@@ -93,6 +98,11 @@ public sealed class DtrPeriodService(IPortalDb db, IActivityRecorder activity, T
         db.DtrPeriods.Remove(period);
         activity.Record(period.AgencyId, period.ClientId, actor.UserId, "dtr.reopened", "period", $"{period.From:yyyy-MM-dd}..{period.To:yyyy-MM-dd}");
         await db.SaveChangesAsync(ct);
+
+        // Whoever was about to sign it off (or had it open) should know it is being redone.
+        if (notifications is not null)
+            await notifications.NotifyClientAsync(period.AgencyId, period.ClientId, "dtr.reopened", "A verified time-log period was reopened",
+                $"{period.From:MMM d} to {period.To:MMM d, yyyy} will be verified again.", "/time-logs", Permissions.TimeLogsView, period.Id, ct);
     }
 
     public async Task<PeriodDto> SignOffAsync(Actor actor, Guid periodId, CancellationToken ct = default)

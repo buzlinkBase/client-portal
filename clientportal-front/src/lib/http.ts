@@ -5,10 +5,19 @@ export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
     this.name = "HttpError";
   }
+}
+
+/** The agency that runs this client is suspended or on hold (the server's code for it). */
+export const AGENCY_SUSPENDED = "agency_suspended";
+
+/** Where to send someone whose session ended: the sign-in page, with the reason when it is the agency's doing. */
+export function signInUrl(error?: unknown): string {
+  return error instanceof HttpError && error.code === AGENCY_SUSPENDED ? `/login?reason=${AGENCY_SUSPENDED}` : "/login";
 }
 
 const REQUESTED_WITH = { "X-Requested-With": "client-portal" };
@@ -45,7 +54,11 @@ export async function request<T>(url: string, init: { method?: string; json?: un
     body = undefined;
   }
   if (!response.ok) {
-    throw new HttpError(response.status, (body as { error?: string } | undefined)?.error ?? "The request failed.");
+    const failure = body as { error?: string; code?: string } | undefined;
+    const error = new HttpError(response.status, failure?.error ?? "The request failed.", failure?.code);
+    // The agency was suspended while they were working: the server ended their session, so they go to sign-in and are told why.
+    if (error.code === AGENCY_SUSPENDED && typeof window !== "undefined" && !onPublicPage && !url.startsWith("/api/auth/")) window.location.assign(signInUrl(error));
+    throw error;
   }
   return body as T;
 }

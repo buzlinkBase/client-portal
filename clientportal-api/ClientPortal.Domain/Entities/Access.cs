@@ -38,6 +38,21 @@ public class Client : BaseEntity
     public string? ExternalId { get; set; }
 
     public bool IsActive { get; set; } = true;
+
+    /// <summary>
+    /// Who switched the client off (<see cref="ClientDeactivation"/>), so HRIS bringing a client back never overrides an agency's own suspension.
+    /// Null while the client is active and for clients that were switched off before this was recorded.
+    /// </summary>
+    public string? DeactivatedBy { get; set; }
+}
+
+public static class ClientDeactivation
+{
+    /// <summary>The client was made inactive (or deleted) in HRIS.</summary>
+    public const string Hris = "Hris";
+
+    /// <summary>The agency switched the client's portal access off.</summary>
+    public const string Agency = "Agency";
 }
 
 public class Site : BaseEntity
@@ -61,7 +76,7 @@ public class ClientUser : BaseEntity
 {
     public Guid ClientId { get; set; }
 
-    /// <summary>Unique across the whole portal (a person belongs to exactly one client). Stored lower-case.</summary>
+    /// <summary>Unique within one client (the same person may belong to several clients, each with its own row). Stored lower-case.</summary>
     public string Email { get; set; } = string.Empty;
 
     public string FullName { get; set; } = string.Empty;
@@ -72,10 +87,7 @@ public class ClientUser : BaseEntity
     /// </summary>
     public Guid? AuthUserId { get; set; }
 
-    public bool IsActive { get; set; } = true;
-
-    /// <summary>Client Admin: holds every permission of the client's enabled modules and manages its users.</summary>
-    public bool IsClientAdmin { get; set; }
+    // Whether they are active, and whether they are a Client Admin, are Tenant Service's to say (their membership and roles there), not kept here.
 
     public DateTime? LastLoginAt { get; set; }
     public string? InvitedBy { get; set; }
@@ -107,20 +119,6 @@ public class UserSiteAssignment : BaseEntity
 {
     public Guid UserId { get; set; }
     public Guid SiteId { get; set; }
-}
-
-public class ClientUserInvite : BaseEntity
-{
-    public Guid ClientId { get; set; }
-    public Guid UserId { get; set; }
-
-    /// <summary>SHA-256 of the emailed token; the raw token is never stored.</summary>
-    public string TokenHash { get; set; } = string.Empty;
-
-    public DateTime ExpiresAt { get; set; }
-    public DateTime? AcceptedAt { get; set; }
-    public DateTime? RevokedAt { get; set; }
-    public string? InvitedBy { get; set; }
 }
 
 public class ActivityLog : BaseEntity

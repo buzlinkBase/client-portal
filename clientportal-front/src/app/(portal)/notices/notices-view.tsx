@@ -20,7 +20,7 @@ export function NoticesView() {
       {notices.data?.map((n) => (
         <article key={n.id} className="rounded-xl bg-white p-4 sm:p-6">
           <h2 className="m-0 text-base font-semibold">
-            {n.pinned ? <PushpinFilled className="mr-1 text-[#1DA081]" /> : null}
+            {n.pinned ? <PushpinFilled className="mr-1 text-primary" /> : null}
             {n.title}
           </h2>
           <div className="mb-2 text-xs text-gray-500">{dayjs(n.publishAt).format("MMM D, YYYY")}</div>

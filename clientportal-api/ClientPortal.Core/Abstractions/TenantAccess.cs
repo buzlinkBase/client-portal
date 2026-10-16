@@ -19,29 +19,28 @@ public sealed record ClientAccessInfo(
 {
     public bool IsActive => Status == "Active";
 
+    /// <summary>Tenant Service switched the person off only because the agency that runs the client is suspended or on hold.</summary>
+    public bool IsAgencySuspended => Status == "AgencySuspended";
+
     public bool IsClientAdmin => Roles.Contains(TenantRoleNames.ClientAdmin);
 }
 
 public sealed record TenantRoleRef(Guid Id, string Name);
 
+/// <param name="Status">Whether they can use the client right now: off while the client itself is off.</param>
+/// <param name="OwnStatus">Their own switch for this client, leaving out the client being off (null from an older Tenant Service: same as Status).</param>
 public sealed record TenantMember(
-    Guid MembershipId, Guid AccountId, string? FullName, string? Email, string Status, IReadOnlyList<TenantRoleRef> Roles)
+    Guid MembershipId, Guid AccountId, string? FullName, string? Email, string Status, IReadOnlyList<TenantRoleRef> Roles, string? OwnStatus = null)
 {
     public bool IsActive => Status == "Active";
+
+    /// <summary>Switched off on their own (by the client's admin or the agency), as opposed to blocked only because the whole client is off.</summary>
+    public bool RevokedIndividually => (OwnStatus ?? Status) != "Active";
 }
 
 public sealed record TenantPermission(Guid Id, string Code);
 
 public sealed record TenantRole(Guid Id, string Name, string Description, bool IsSystemRole, IReadOnlyList<TenantPermission> Permissions);
-
-/// <summary>A custom role from before people moved to Tenant Service: its name and the permission codes it carried.</summary>
-public sealed record LegacyRole(string Name, string? Description, IReadOnlyList<string> PermissionCodes);
-
-/// <summary>A person who already had access to the client, with the names of the roles they held (built-in ones, or the client's own).</summary>
-public sealed record LegacyMember(Guid AccountId, string? Email, string? FullName, bool Active, IReadOnlyList<string> RoleNames);
-
-/// <summary>What Tenant Service did with an import. Anything it could not do is in <see cref="Warnings"/>.</summary>
-public sealed record AccessImportReport(int RolesCreated, int RolesAlreadyThere, int MembersGranted, IReadOnlyList<string> Warnings);
 
 /// <summary>
 /// Tenant Service, as the portal uses it. The <c>actingAccount</c> of every management call is the AuthApi account id of the person
@@ -63,6 +62,9 @@ public interface ITenantAccess
     Task SetMemberRolesAsync(Guid actingAccount, Guid clientId, Guid membershipId, IReadOnlyCollection<Guid> roleIds, CancellationToken ct = default);
     Task SetMemberActiveAsync(Guid actingAccount, Guid clientId, Guid membershipId, bool active, CancellationToken ct = default);
 
+    /// <summary>Takes a person out of the client altogether (their other clients, if any, are untouched).</summary>
+    Task RemoveMemberAsync(Guid actingAccount, Guid clientId, Guid membershipId, CancellationToken ct = default);
+
     Task<IReadOnlyList<TenantRole>> ListRolesAsync(Guid actingAccount, Guid clientId, CancellationToken ct = default);
 
     /// <summary>Every permission a client role may carry (the client side of Tenant Service's catalog).</summary>
@@ -73,13 +75,6 @@ public interface ITenantAccess
         Guid actingAccount, Guid clientId, Guid? roleId, string name, string? description, IReadOnlyCollection<Guid> permissionIds, CancellationToken ct = default);
 
     Task DeleteRoleAsync(Guid actingAccount, Guid clientId, Guid roleId, CancellationToken ct = default);
-
-    /// <summary>
-    /// Brings a client's existing people and custom roles over (the one-time move from the portal's own tables). Additive and safe to repeat:
-    /// roles that exist are left alone, and a person keeps any role they already hold. The client must already be known (<see cref="UpsertClientAsync"/>).
-    /// </summary>
-    Task<AccessImportReport> ImportClientAsync(
-        Guid clientId, IReadOnlyList<LegacyRole> customRoles, IReadOnlyList<LegacyMember> members, CancellationToken ct = default);
 }
 
 public sealed record InviteInfo(Guid Id, Guid ClientId, string Email, string? Name, IReadOnlyList<Guid> RoleIds, DateTime ExpiresAt, DateTime SentAt);

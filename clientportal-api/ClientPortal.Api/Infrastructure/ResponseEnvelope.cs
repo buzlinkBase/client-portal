@@ -37,10 +37,13 @@ public sealed class PortalExceptionHandler(ILogger<PortalExceptionHandler> logge
     {
         int status;
         string message;
+        object? data = null;
         if (exception is PortalException pe)
         {
             status = pe.Status;
             message = pe.Message;
+            if (pe.Code is not null)
+                data = new { code = pe.Code };
         }
         else
         {
@@ -50,7 +53,7 @@ public sealed class PortalExceptionHandler(ILogger<PortalExceptionHandler> logge
         }
 
         context.Response.StatusCode = status;
-        await context.Response.WriteAsJsonAsync(new Envelope<object>(message, status, null), ct);
+        await context.Response.WriteAsJsonAsync(new Envelope<object>(message, status, data), ct);
         return true;
     }
 }

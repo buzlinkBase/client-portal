@@ -204,31 +204,6 @@ public class PlatformClientsTests
             ("DELETE", $"/api/v1/internal/clients/{Client}/roles/{RoleA}"));
     }
 
-    [Fact]
-    public async Task Importing_a_client_puts_its_roles_and_people_and_reads_the_report()
-    {
-        var (client, handler) = Tenants((_, _) => Json(HttpStatusCode.OK, Envelope("""
-            {"rolesCreated":1,"rolesAlreadyThere":2,"membersGranted":3,"warnings":["a@x.test has no role to be given, so was not brought over."]}
-            """)));
-
-        var report = await client.ImportClientAsync(Client,
-            [new LegacyRole("Night Auditor", "d", ["clientportal:Time Logs:View"])],
-            [new LegacyMember(Account, "a@x.test", "Ana", true, ["Client Admin", "Night Auditor"])]);
-
-        var (request, body) = handler.Calls.Single();
-        request.Method.Should().Be(HttpMethod.Put);
-        request.RequestUri!.AbsolutePath.Should().Be($"/api/v1/internal/client-access/clients/{Client}/import");
-        request.Headers.GetValues("X-Api-Key").Should().Equal("api-key");
-        var json = JsonDocument.Parse(body).RootElement;
-        var role = json.GetProperty("customRoles")[0];
-        (role.GetProperty("name").GetString(), role.GetProperty("permissionCodes")[0].GetString()).Should().Be(("Night Auditor", "clientportal:Time Logs:View"));
-        var member = json.GetProperty("members")[0];
-        (member.GetProperty("accountId").GetGuid(), member.GetProperty("email").GetString(), member.GetProperty("active").GetBoolean(), member.GetProperty("roleNames")[1].GetString())
-            .Should().Be((Account, "a@x.test", true, "Night Auditor"));
-        (report.RolesCreated, report.RolesAlreadyThere, report.MembersGranted).Should().Be((1, 2, 3));
-        report.Warnings.Should().ContainSingle().Which.Should().Contain("no role");
-    }
-
     [Theory]
     [InlineData(HttpStatusCode.BadRequest, 400)]
     [InlineData(HttpStatusCode.Forbidden, 403)]

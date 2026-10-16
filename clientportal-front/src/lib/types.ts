@@ -7,6 +7,12 @@ export interface SessionUser {
   permissions: string[];
 }
 
+/** A client the person can work in; someone invited to several picks between them in the top bar. */
+export interface ClientChoice {
+  id: string;
+  name: string;
+}
+
 /** What the API returns from login / accept-invite / refresh. */
 export interface AuthResult {
   accessToken: string;
@@ -14,6 +20,17 @@ export interface AuthResult {
   expiresAt: string;
   refreshExpiresAt: string;
   user: SessionUser;
+  clients?: ClientChoice[] | null;
+}
+
+/** What the accept-invitation page shows before asking for anything. */
+export interface InvitePreview {
+  email: string;
+  name: string | null;
+  clientName: string;
+  companyName: string;
+  valid: boolean;
+  accountExists: boolean;
 }
 
 export interface PortalUser {
@@ -311,4 +328,27 @@ export interface RoleInput {
   name: string;
   description: string;
   permissions: string[];
+}
+
+export interface PortalNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string | null;
+  /** Where in the portal it leads, e.g. "/invoices/{id}". */
+  link: string | null;
+  createdAt: string;
+  read: boolean;
+}
+
+/** How the agency presents itself to its clients: its company name and logo (sent by HRIS). */
+export interface BrandingView {
+  name: string;
+  /** Same-origin address of the logo, or null when the agency has none (the portal's own mark is shown). */
+  logoUrl: string | null;
+}
+
+export interface NotificationList {
+  unread: number;
+  items: PortalNotification[];
 }

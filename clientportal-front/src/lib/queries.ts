@@ -8,6 +8,7 @@ import type {
   GuardRow,
   ManpowerRequest,
   MyRating,
+  NotificationList,
   Notice,
   DisputeDetail,
   DisputeSummary,
@@ -167,3 +168,19 @@ export const useCreateRole = () => useAction((input: RoleInput) => bff<PortalRol
 export const useUpdateRole = () =>
   useAction((v: { id: string; input: RoleInput }) => bff<PortalRole>(`roles/${v.id}`, { method: "PUT", json: v.input }), [keys.roles, keys.users]);
 export const useDeleteRole = () => useAction((id: string) => bff(`roles/${id}`, { method: "DELETE" }), [keys.roles]);
+
+// ---- the bell ----
+
+export const NOTIFICATIONS_KEY = ["notifications"] as const;
+
+/** The bell's list. The live line refreshes it the moment something is added; the slow poll is only the fallback when live updates are off. */
+export const useNotifications = () =>
+  useQuery({
+    queryKey: NOTIFICATIONS_KEY,
+    queryFn: () => bff<NotificationList>("notifications?take=20"),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  });
+
+/** Marks the given notifications (or all of them, with no ids) as read. */
+export const useMarkNotificationsRead = () => useAction((ids: string[] | null) => bff("notifications/read", { method: "POST", json: { ids } }), [NOTIFICATIONS_KEY]);

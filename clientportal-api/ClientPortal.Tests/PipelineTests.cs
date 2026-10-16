@@ -56,6 +56,7 @@ public sealed class PortalFactory : WebApplicationFactory<Program>
         var settings = new Dictionary<string, string>
         {
             ["ClientAuth:ServiceKey"] = "test-service-key",
+            ["Hub:TicketKey"] = "test-hub-ticket-key",
             ["TenantService:ApiKey"] = "test-api-key",
             ["TenantService:Url"] = "https://tenant.example.test",
             ["Email:LogOnly"] = "true",
@@ -98,8 +99,11 @@ public sealed class PortalFactory : WebApplicationFactory<Program>
     /// <summary>A client with an accepted admin, signed in over HTTP. Returns the client id, the admin's access token and refresh token.</summary>
     public async Task<(Guid ClientId, string Access, string Refresh)> SignedInClientAdminAsync(HttpClient http, string code = "LGU")
     {
-        var client = await WithScopeAsync(sp => sp.GetRequiredService<IAgencyClientService>().CreateAsync(AgencyActor,
-            new CreateClientRequest(code, code + " Corp", null, $"admin@{code}.test", "Admin", null)));
+        // As in production: HRIS has the client, and inviting its first admin makes the portal's copy under the same id.
+        var hris = new HrisClientRef(Guid.NewGuid(), code, code + " Corp");
+        await WithScopeAsync(sp => sp.GetRequiredService<IClientUserService>().InviteAsync(AgencyActor, null,
+            new InviteUserRequest($"admin@{code}.test", "Admin", null, null, true, hris)));
+        var client = new { Id = hris.Id };
         var token = Tenant.LastToken;
         var response = await http.PostAsJsonAsync("/api/v1/auth/accept-invite", new { token, password = "Passw0rd!long" });
         response.StatusCode.Should().Be(HttpStatusCode.OK);

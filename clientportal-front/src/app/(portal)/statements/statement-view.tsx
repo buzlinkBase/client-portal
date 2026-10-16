@@ -1,14 +1,14 @@
 "use client";
 
 import { PrinterOutlined } from "@ant-design/icons";
-import { Button, DatePicker, Table } from "antd";
+import { Button, Table } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useState } from "react";
 import { peso } from "@/lib/format";
 import { useStatement } from "@/lib/queries";
 import type { StatementLine } from "@/lib/types";
+import { MobileRangePicker } from "@/components/mobile-range-picker";
 
-const { RangePicker } = DatePicker;
 const DATE = "YYYY-MM-DD";
 
 export function StatementView({ canDownload }: { canDownload: boolean }) {
@@ -22,7 +22,7 @@ export function StatementView({ canDownload }: { canDownload: boolean }) {
     <div className="rounded-xl bg-white p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="m-0 mr-auto text-xl font-semibold">Statement of account</h1>
-        <RangePicker
+        <MobileRangePicker
           value={range}
           allowClear={false}
           onChange={(value) => {

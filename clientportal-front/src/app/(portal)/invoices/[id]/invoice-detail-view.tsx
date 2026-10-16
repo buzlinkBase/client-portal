@@ -144,7 +144,7 @@ export function InvoiceDetailView({ id, canDownload, canPay, canDispute }: { id:
       {memos.length > 0 ? (
         <div className="rounded-xl bg-white p-4 sm:p-6">
           <h2 className="mt-0 mb-3 text-base font-semibold">Credit and debit memos</h2>
-          <Table
+          <Table scroll={{ x: "max-content" }}
             rowKey="id"
             size="small"
             pagination={false}
@@ -190,7 +190,7 @@ export function InvoiceDetailView({ id, canDownload, canPay, canDispute }: { id:
       {payments.length > 0 ? (
         <div className="rounded-xl bg-white p-4 sm:p-6">
           <h2 className="mt-0 mb-3 text-base font-semibold">Payments received</h2>
-          <Table<PaymentSummary>
+          <Table<PaymentSummary> scroll={{ x: "max-content" }}
             rowKey="id"
             size="small"
             pagination={false}

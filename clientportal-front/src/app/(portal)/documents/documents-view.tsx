@@ -55,7 +55,7 @@ export function DocumentsView() {
       />
 
       <Drawer open={!!guard} onClose={() => setGuard(null)} size="large" title={guard ? guard.name : ""} destroyOnHidden>
-        <Table<GuardDocument>
+        <Table<GuardDocument> scroll={{ x: "max-content" }}
           rowKey="id"
           size="small"
           loading={documents.isLoading}

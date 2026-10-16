@@ -56,9 +56,15 @@ public sealed class ClientAccessResolver(IPortalDb db, ITenantAccess tenant, Cli
 {
     public async Task<IReadOnlyList<ClientAccessInfo>> ListClientsAsync(Guid accountId, CancellationToken ct = default)
     {
-        var all = (await tenant.ListForAccountAsync(accountId, ct)).Where(a => a.IsActive).ToList();
+        var everything = await tenant.ListForAccountAsync(accountId, ct);
+        var all = everything.Where(a => a.IsActive).ToList();
         if (all.Count == 0)
+        {
+            // Nothing usable, and the reason is the agency rather than the person: say so, instead of looking like "no access".
+            if (everything.Any(a => a.IsAgencySuspended))
+                throw PortalErrorCodes.AgencySuspendedError();
             return [];
+        }
 
         var ids = all.Select(a => a.ClientId).ToList();
         var live = await db.Clients.AsNoTracking().Where(c => ids.Contains(c.Id) && c.IsActive).Select(c => c.Id).ToListAsync(ct);
@@ -86,6 +92,8 @@ public sealed class ClientAccessResolver(IPortalDb db, ITenantAccess tenant, Cli
             cache.Set(accountId, clientId.Value, info);
         }
 
+        if (info.IsAgencySuspended)
+            throw PortalErrorCodes.AgencySuspendedError();
         if (!info.IsActive)
             return null;
 

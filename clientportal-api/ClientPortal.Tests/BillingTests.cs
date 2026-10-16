@@ -33,6 +33,7 @@ public class BillingFixture : DtrFixture
     public PaymentService Payments { get; }
     public BillingProfileService Profiles { get; }
     public MemoryFileStore Files { get; } = new();
+    public RecordingLive Live { get; } = new();
     public Actor Preparer { get; }
     public Actor Approver { get; }
     public static readonly byte[] Pdf = "%PDF-1.4\n%fake"u8.ToArray();
@@ -43,7 +44,7 @@ public class BillingFixture : DtrFixture
         var opts = Options.Create(new PortalSettings { InvoicePrefix = "INV" });
         var activity = new ActivityRecorder(Db, clock);
         Profiles = new BillingProfileService(Db, activity, clock);
-        Invoices = new InvoiceService(Db, Files, new InvoiceMailer(Db, Email, opts, clock), activity, opts, clock);
+        Invoices = new InvoiceService(Db, Files, new InvoiceMailer(Db, Email, opts, clock), activity, opts, clock, new NotificationService(Db, Live, clock));
         Payments = new PaymentService(Db, Files, activity, opts, clock);
         Preparer = Agency("Preparer", AgencyPermissions.BillingView, AgencyPermissions.BillingManage);
         Approver = Agency("Approver", AgencyPermissions.BillingView, AgencyPermissions.BillingApprove, AgencyPermissions.BillingIssue);

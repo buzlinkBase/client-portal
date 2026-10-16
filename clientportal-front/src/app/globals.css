@@ -1,5 +1,63 @@
 @import "tailwindcss";
 
+/*
+ * Themes. The portal is themed in two places that must agree: Ant Design (components/theme-provider.tsx, from lib/theme.ts) and the plain
+ * Tailwind classes in the pages, which read the variables below. <html> carries data-theme (which one) and data-mode (light or dark), set by
+ * the server from the person's cookie and updated when they pick another. Add a theme: lib/theme.ts and a block here.
+ */
+@theme inline {
+  --color-primary: var(--cp-primary);
+  --color-canvas: var(--cp-canvas);
+}
+
+:root {
+  --cp-primary: #1da081;
+  --cp-canvas: #f4f7f6;
+  --cp-text: #1f2937;
+}
+
+html[data-theme="ocean"] {
+  --cp-primary: #2563eb;
+  --cp-canvas: #f2f5fb;
+}
+
+html[data-theme="violet"] {
+  --cp-primary: #7c3aed;
+  --cp-canvas: #f6f4fb;
+}
+
+html[data-theme="sunset"] {
+  --cp-primary: #ea580c;
+  --cp-canvas: #fbf6f2;
+}
+
+/*
+ * A dark theme flips the neutral colors the pages use (white cards, gray text and borders) instead of every page naming a dark variant:
+ * `bg-white` becomes the dark surface and `text-gray-500` a lighter gray, everywhere at once.
+ */
+html[data-theme="midnight"] {
+  --cp-primary: #34d1ac;
+  --cp-canvas: #0f1722;
+  --cp-text: #e6edf3;
+}
+
+html[data-mode="dark"] {
+  color-scheme: dark;
+  --color-white: #172230;
+  --color-gray-50: #131d2a;
+  --color-gray-100: #223042;
+  --color-gray-200: #2c3c50;
+  --color-gray-300: #3b4d63;
+  --color-gray-400: #7d8da0;
+  --color-gray-500: #9aa9ba;
+  --color-gray-600: #b3bfcc;
+  --color-gray-700: #ccd5df;
+  --color-gray-800: #dfe5ec;
+  --color-gray-900: #eef2f6;
+}
+
 body {
   margin: 0;
+  background: var(--cp-canvas);
+  color: var(--cp-text);
 }

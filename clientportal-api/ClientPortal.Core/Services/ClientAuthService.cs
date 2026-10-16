@@ -40,7 +40,7 @@ public sealed class ClientAuthService(
         var session = await identity.LoginAsync(Normalize(request.Email), request.Password ?? string.Empty, ct);
 
         // The password was right, but that does not make them one of ours: someone with an HRIS login is not a portal user.
-        return await StartSessionAsync(session, request.ClientId, noAccessStatus: 403, "auth.login", ip, ct);
+        return await StartSessionAsync(session, request.ClientId, noAccessStatus: 403, "auth.login", ip, ct, request.PreferredClientId);
     }
 
     /// <summary>What the accept page shows. Null for a link that doesn't exist.</summary>
@@ -90,8 +90,9 @@ public sealed class ClientAuthService(
     public async Task<AuthResult> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
     {
         var session = await identity.RefreshAsync(request.RefreshToken ?? string.Empty, ct);
-        // A session can only be refreshed by someone who still belongs to a client.
-        return await StartSessionAsync(session, request.ClientId, noAccessStatus: 401, null, null, ct);
+        // A session can only be refreshed by someone who still belongs to a client. If the one they were working in is no longer open to them
+        // (it was switched off, or they were removed) but another is, they carry on in that one; only with nowhere left to go is the session ended.
+        return await StartSessionAsync(session, request.ClientId, noAccessStatus: 401, null, null, ct, fallbackToFirst: true);
     }
 
     public async Task LogoutAsync(RefreshRequest request, CancellationToken ct = default)
@@ -104,7 +105,7 @@ public sealed class ClientAuthService(
     private static string Normalize(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
 
     /// <summary>Ends the identity session that was just opened and builds the refusal, so a person the portal turns away holds no live session.</summary>
-    private async Task<PortalException> DenyAsync(IdentitySession session, string message, int status)
+    private async Task<PortalException> DenyAsync(IdentitySession session, string message, int status, string? code = null)
     {
         try
         {
@@ -114,20 +115,42 @@ public sealed class ClientAuthService(
         {
             // The session ends on its own; the refusal is what matters.
         }
-        return new PortalException(message, status);
+        return new PortalException(message, status, code);
     }
 
-    private async Task<AuthResult> StartSessionAsync(IdentitySession session, Guid? requestedClient, int noAccessStatus, string? auditAction, string? ip, CancellationToken ct)
+    private async Task<AuthResult> StartSessionAsync(
+        IdentitySession session, Guid? requestedClient, int noAccessStatus, string? auditAction, string? ip, CancellationToken ct,
+        Guid? preferredClient = null, bool fallbackToFirst = false)
     {
-        var clients = await access.ListClientsAsync(session.AccountId, ct);
+        IReadOnlyList<ClientAccessInfo> clients;
+        try
+        {
+            clients = await access.ListClientsAsync(session.AccountId, ct);
+        }
+        catch (PortalException ex) when (ex.Code is not null)
+        {
+            // The agency is suspended: the person is who they say, but the portal is closed to them for now. Say why.
+            throw await DenyAsync(session, ex.Message, ex.Status, ex.Code);
+        }
         if (clients.Count == 0)
             throw await DenyAsync(session, noAccessStatus == 401 ? "Session expired." : NoAccess, noAccessStatus);
 
-        var target = requestedClient is null ? clients[0] : clients.FirstOrDefault(c => c.ClientId == requestedClient);
+        // An explicit request is honoured or refused; a preference (or a refresh whose client closed) only ever steers, never blocks.
+        var target = requestedClient is { } wanted
+            ? clients.FirstOrDefault(c => c.ClientId == wanted) ?? (fallbackToFirst ? clients[0] : null)
+            : clients.FirstOrDefault(c => c.ClientId == preferredClient) ?? clients[0];
         if (target is null)
             throw await DenyAsync(session, noAccessStatus == 401 ? "Session expired." : Disabled, noAccessStatus);
 
-        var resolved = await access.ResolveAsync(session.AccountId, target.ClientId, session.Email, null, ct);
+        ResolvedAccess? resolved;
+        try
+        {
+            resolved = await access.ResolveAsync(session.AccountId, target.ClientId, session.Email, null, ct);
+        }
+        catch (PortalException ex) when (ex.Code is not null)
+        {
+            throw await DenyAsync(session, ex.Message, ex.Status, ex.Code);
+        }
         if (resolved is null)
             throw await DenyAsync(session, noAccessStatus == 401 ? "Session expired." : Disabled, noAccessStatus);
 

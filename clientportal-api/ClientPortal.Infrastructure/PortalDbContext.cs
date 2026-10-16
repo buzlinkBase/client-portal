@@ -14,8 +14,9 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
     public DbSet<ClientRolePermission> RolePermissions => Set<ClientRolePermission>();
     public DbSet<ClientUserRole> UserRoles => Set<ClientUserRole>();
     public DbSet<UserSiteAssignment> UserSites => Set<UserSiteAssignment>();
-    public DbSet<ClientUserInvite> Invites => Set<ClientUserInvite>();
     public DbSet<ActivityLog> Activity => Set<ActivityLog>();
+    public DbSet<PortalNotification> Notifications => Set<PortalNotification>();
+    public DbSet<PortalNotificationRead> NotificationReads => Set<PortalNotificationRead>();
 
     public DbSet<IntegrationSource> IntegrationSources => Set<IntegrationSource>();
     public DbSet<Post> Posts => Set<Post>();
@@ -51,6 +52,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
     public DbSet<ManpowerRequest> ManpowerRequests => Set<ManpowerRequest>();
 
     public DbSet<AgencySetting> AgencySettings => Set<AgencySetting>();
+    public DbSet<AgencyBranding> AgencyBrandings => Set<AgencyBranding>();
     public DbSet<ExpiryAlertLog> ExpiryAlertLogs => Set<ExpiryAlertLog>();
 
     public void ResetTracking() => ChangeTracker.Clear();
@@ -212,15 +214,6 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.HasIndex(x => new { x.UserId, x.SiteId }).IsUnique();
         });
 
-        b.Entity<ClientUserInvite>(e =>
-        {
-            e.ToTable("ClientUserInvites");
-            e.HasIndex(x => x.TokenHash).IsUnique();
-            e.HasIndex(x => x.UserId);
-            e.Property(x => x.TokenHash).HasMaxLength(64);
-            e.Property(x => x.InvitedBy).HasMaxLength(200);
-        });
-
         b.Entity<ActivityLog>(e =>
         {
             e.ToTable("ActivityLogs");
@@ -231,6 +224,24 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.Property(x => x.Entity).HasMaxLength(60);
             e.Property(x => x.Detail).HasMaxLength(500);
             e.Property(x => x.Ip).HasMaxLength(64);
+        });
+
+        b.Entity<PortalNotification>(e =>
+        {
+            e.ToTable("PortalNotifications");
+            e.HasIndex(x => new { x.ClientId, x.CreatedAt });
+            e.Property(x => x.Type).HasMaxLength(60);
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Body).HasMaxLength(1000);
+            e.Property(x => x.Link).HasMaxLength(300);
+            e.Property(x => x.RequiredPermission).HasMaxLength(100);
+        });
+
+        b.Entity<PortalNotificationRead>(e =>
+        {
+            e.ToTable("PortalNotificationReads");
+            e.HasIndex(x => new { x.NotificationId, x.UserId }).IsUnique();
+            e.HasIndex(x => x.UserId);
         });
     }
 
@@ -389,6 +400,15 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.ToTable("AgencySettings");
             e.HasIndex(x => x.AgencyId).IsUnique();
             e.Property(x => x.VaultAlertEmails).HasMaxLength(1000);
+        });
+
+        b.Entity<AgencyBranding>(e =>
+        {
+            e.ToTable("AgencyBrandings");
+            e.HasIndex(x => x.AgencyId).IsUnique();
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.LogoContentType).HasMaxLength(40);
+            e.Property(x => x.Logo).HasColumnType("longblob");
         });
 
         b.Entity<ExpiryAlertLog>(e =>

@@ -1,14 +1,14 @@
 "use client";
 
 import { CheckCircleOutlined, DownloadOutlined, FlagOutlined, WarningOutlined } from "@ant-design/icons";
-import { Alert, App, Button, DatePicker, Input, Modal, Select, Table, Tag } from "antd";
+import { Alert, App, Button, Input, Modal, Select, Table, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useMemo, useState } from "react";
 import { P, can } from "@/lib/permissions";
 import { useAddFlag, useDtr, useHeadcount, usePeriods, useSignOff, useSites } from "@/lib/queries";
 import type { DtrPeriod, DtrRow, SessionUser } from "@/lib/types";
+import { MobileRangePicker } from "@/components/mobile-range-picker";
 
-const { RangePicker } = DatePicker;
 const DATE = "YYYY-MM-DD";
 const PAGE_SIZE = 50;
 
@@ -114,7 +114,8 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
       <div className="rounded-xl bg-white p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <h1 className="m-0 mr-auto text-xl font-semibold">Time logs</h1>
-          <RangePicker
+          <MobileRangePicker
+           
             value={range}
             allowClear={false}
             onChange={(value) => {
@@ -127,7 +128,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           <Select
             allowClear
             placeholder="All sites"
-            className="min-w-40"
+            className="w-full sm:w-auto sm:min-w-40"
             value={siteId}
             options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
             onChange={(value) => {
@@ -138,7 +139,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           <Input.Search
             allowClear
             placeholder="Guard name"
-            className="w-44"
+            className="w-full sm:w-44"
             onSearch={(value) => {
               setGuard(value);
               setPage(1);
@@ -147,7 +148,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           <Input.Search
             allowClear
             placeholder="Shift"
-            className="w-32"
+            className="w-full sm:w-32"
             onSearch={(value) => {
               setShift(value);
               setPage(1);
@@ -234,7 +235,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
 
 function Stat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
   return (
-    <div className="rounded-lg border border-gray-100 bg-[#f4f7f6] px-3 py-2">
+    <div className="rounded-lg border border-gray-100 bg-canvas px-3 py-2">
       <div className="text-xs text-gray-500">{label}</div>
       <div className={`text-lg font-semibold ${warn ? "text-orange-600" : ""}`}>{Number.isInteger(value) ? value : value.toFixed(2)}</div>
     </div>

@@ -23,8 +23,14 @@ public static class DependencyInjection
         services.AddScoped<IClientUserService, ClientUserService>();
         services.AddScoped<IClientRoleService, ClientRoleService>();
         services.AddScoped<IAgencyClientService, AgencyClientService>();
-        services.AddScoped<IAccessMigrationService, AccessMigrationService>();
+        services.AddScoped<IClientDirectory, ClientDirectory>();
+        // Nobody is listening until a host that has a hub (or a bus) says so: these are the defaults it replaces.
+        services.AddSingleton<ILivePush, NullLivePush>();
+        services.AddScoped<ILiveEvents, NullLiveEvents>();
+        services.AddScoped<INotificationService, NotificationService>();
+        services.AddScoped<INotificationMaintenance, NotificationMaintenance>();
         services.AddScoped<IIngestionService, IngestionService>();
+        services.AddScoped<IBrandingService, BrandingService>();
         services.AddScoped<IIntegrationSourceService, IntegrationSourceService>();
         services.AddScoped<IDtrQueryService, DtrQueryService>();
         services.AddScoped<IDtrPeriodService, DtrPeriodService>();

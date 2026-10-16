@@ -3,14 +3,25 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 
-// The portal is a BFF: the browser only talks to this app (same origin), never to the API.
+// The portal is a BFF: the browser only talks to this app (same origin), never to the API, with one exception: the live hub (a WebSocket that
+// only receives "something changed" signals), opened with a short-lived ticket. Its address is PORTAL_HUB_URL, read when the app is built.
+const hubOrigins = (() => {
+  try {
+    const url = new URL(process.env.PORTAL_HUB_URL ?? "");
+    const wsScheme = url.protocol === "https:" ? "wss:" : "ws:";
+    return ` ${url.origin} ${wsScheme}//${url.host}`;
+  } catch {
+    return "";
+  }
+})();
+
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  `connect-src 'self'${hubOrigins}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

@@ -1,6 +1,5 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Text;
 using Asp.Versioning;
+using Asp.Versioning.ApiExplorer;
 using ClientPortal.Api.Infrastructure;
 using ClientPortal.Api.Security;
 using ClientPortal.Core;
@@ -10,6 +9,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Text;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -31,6 +32,8 @@ if (!builder.Environment.IsDevelopment())
         throw new InvalidOperationException("RabbitMqSettings:Uri is not configured; invoices, reminders and invitations could not be emailed. Set Email:LogOnly=true to only log them.");
     if (string.IsNullOrWhiteSpace(clientAuth.ServiceKey))
         throw new InvalidOperationException("ClientAuth:ServiceKey is not configured; invited people could not set up their login.");
+    if (string.IsNullOrWhiteSpace(config["Hub:TicketKey"]))
+        throw new InvalidOperationException("Hub:TicketKey is not configured; every API instance must share it or live updates would fail between them.");
     if (string.IsNullOrWhiteSpace(config["TenantService:ApiKey"]))
         throw new InvalidOperationException("TenantService:ApiKey is not configured; nobody could be given access to a client or sign in to one.");
     if (string.IsNullOrWhiteSpace(config["TenantService:Url"] ?? config["AgencyAuth:TenantServiceUrl"]))
@@ -84,7 +87,11 @@ builder.Services.AddApiVersioning(o =>
     o.DefaultApiVersion = new ApiVersion(1, 0);
     o.AssumeDefaultVersionWhenUnspecified = true;
     o.ReportApiVersions = true;
-}).AddMvc();
+}).AddMvc().AddApiExplorer(o =>
+{
+    o.GroupNameFormat = "'v'VVV";
+    o.SubstituteApiVersionInUrl = true;
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddHttpContextAccessor();
@@ -97,9 +104,19 @@ builder.Services.AddPortalInfrastructure(config);
 builder.Services.AddSingleton<JwksKeyProvider>();
 builder.Services.AddSingleton<ISigningKeyResolver>(sp => sp.GetRequiredService<JwksKeyProvider>());
 builder.Services.AddScoped<IActorAccessor, ActorAccessor>();
+
+// The live line to open browsers: a hub that only pushes "something changed" signals, opened with a signed ticket (see HubTickets).
+builder.Services.AddSignalR();
+builder.Services.Configure<HubSettings>(config.GetSection(HubSettings.Section));
+builder.Services.AddSingleton<IHubTickets, HubTickets>();
+// Replaces the do-nothing default registered by AddPortalCore: the signals now reach this instance's browsers.
+builder.Services.AddSingleton<ILivePush, HubLivePush>();
 builder.Services.AddSingleton<IClientAddress, HttpClientAddress>();
 if (settings.RunBackgroundJobs)
+{
     builder.Services.AddHostedService<ReminderWorker>();
+    builder.Services.AddHostedService<NotificationWorker>();
+}
 var sqlVersion = new MySqlServerVersion(new Version(8, 4, 8));
 builder.Services.AddDbContext<PortalDbContext>(options =>
 {
@@ -166,7 +183,8 @@ builder.Services.AddAuthentication(o =>
             ValidateIssuerSigningKey = true,
         };
     })
-    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ApiKeyHandler>(ApiKeyDefaults.Scheme, null);
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, ApiKeyHandler>(ApiKeyDefaults.Scheme, null)
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, HubTicketHandler>(HubTicketDefaults.Scheme, null);
 foreach (var scheme in new[] { "Agency", "Client" })
 {
     builder.Services.AddOptions<JwtBearerOptions>(scheme).Configure<ISigningKeyResolver>((o, keys) =>
@@ -177,7 +195,9 @@ builder.Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder("Portal").RequireAuthenticatedUser().Build());
 
 var origins = config.GetSection("Cors:Origins").Get<string[]>() ?? [];
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
+// Credentials are allowed because the HRIS app's HTTP client always sends them (withCredentials): without Access-Control-Allow-Credentials the
+// browser refuses every response, which the HRIS shows as "can't reach the client portal service". Safe with an explicit origin list (never "*").
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 var app = builder.Build();
 
@@ -185,8 +205,21 @@ app.UseForwardedHeaders();
 app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
+    var apiVersionProvider = app.Services.GetRequiredService<IApiVersionDescriptionProvider>();
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(options =>
+    {
+        options.DocExpansion(Swashbuckle.AspNetCore.SwaggerUI.DocExpansion.None);
+        options.DefaultModelsExpandDepth(-1);
+        options.EnablePersistAuthorization();
+        foreach (var description in apiVersionProvider.ApiVersionDescriptions)
+        {
+            options.SwaggerEndpoint($"{description.GroupName}/swagger.json",
+                            $"Client API {description.ApiVersion}");
+            options.ConfigObject.PersistAuthorization = true;
+        }
+        options.RoutePrefix = "swagger";
+    });
 }
 else
 {
@@ -215,6 +248,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<PortalHub>("/hubs/portal");
 app.MapGet("/health", () => Results.Ok("ok")).AllowAnonymous();
 // Ready = the database answers. A load balancer should use this one; /health only says the process is up.
 app.MapGet("/health/ready", async (PortalDbContext db, CancellationToken ct) =>

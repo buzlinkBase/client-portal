@@ -149,6 +149,22 @@ public sealed class FakeTenant(FakeIdentity identity) : ITenantAccess, IInvitati
         return Task.CompletedTask;
     }
 
+    public Task RemoveMemberAsync(Guid actingAccount, Guid clientId, Guid membershipId, CancellationToken ct = default)
+    {
+        var codes = Authorize(actingAccount, clientId, Permissions.UsersManage);
+        var member = _members.FirstOrDefault(m => m.MembershipId == membershipId && m.ClientId == clientId) ?? throw new PortalException("Member not found.", 404);
+        if (member.Account == actingAccount)
+            throw new PortalException("Cannot remove yourself.");
+        var admin = RoleId(TenantRoleNames.ClientAdmin);
+        // As Tenant Service does: only someone holding everything an admin holds (a Client Admin, or agency staff) may remove one.
+        if (member.Roles.Contains(admin) && codes is not null && !_roles.First(r => r.Id == admin).Codes.IsSubsetOf(codes))
+            throw new PortalException("You can't change this person: their 'Client Admin' role includes permissions you don't have.");
+        if (member.Active && member.Roles.Contains(admin) && !AnotherActiveAdmin(clientId, member))
+            throw new PortalException("A client must keep at least one active Client Admin.");
+        _members.Remove(member);
+        return Task.CompletedTask;
+    }
+
     public Task<IReadOnlyList<TenantRole>> ListRolesAsync(Guid actingAccount, Guid clientId, CancellationToken ct = default)
     {
         EnsureBuiltIns();
@@ -194,51 +210,6 @@ public sealed class FakeTenant(FakeIdentity identity) : ITenantAccess, IInvitati
         _roles.Remove(role);
         return Task.CompletedTask;
     }
-
-    public Task<AccessImportReport> ImportClientAsync(
-        Guid clientId, IReadOnlyList<LegacyRole> customRoles, IReadOnlyList<LegacyMember> members, CancellationToken ct = default)
-    {
-        CheckUp();
-        EnsureBuiltIns();
-        ImportCalls++;
-        if (!_clients.ContainsKey(clientId))
-            throw new PortalException("Client not found.", 404);
-
-        var warnings = new List<string>();
-        var created = 0;
-        var existing = 0;
-        foreach (var role in customRoles)
-        {
-            if (_roles.Any(r => r.Name == role.Name && (r.System || r.ClientId == clientId)))
-            {
-                existing++;
-                continue;
-            }
-            _roles.Add(new Role(Guid.NewGuid(), role.Name, role.Description ?? string.Empty, false, clientId, role.PermissionCodes.Where(_permissionIds.ContainsKey).ToHashSet()));
-            created++;
-        }
-
-        var granted = 0;
-        foreach (var m in members)
-        {
-            var ids = m.RoleNames.Select(n => _roles.FirstOrDefault(r => r.Name == n && (r.System || r.ClientId == clientId))?.Id).Where(id => id is not null).Select(id => id!.Value).ToHashSet();
-            if (ids.Count == 0)
-            {
-                warnings.Add($"{m.Email} has no role to be given, so was not brought over.");
-                continue;
-            }
-            var member = _members.FirstOrDefault(x => x.Account == m.AccountId && x.ClientId == clientId);
-            if (member is null)
-                _members.Add(member = new Member { Account = m.AccountId, ClientId = clientId, Email = m.Email ?? string.Empty, Name = m.FullName ?? string.Empty });
-            member.Roles.UnionWith(ids);
-            member.Active = m.Active;
-            granted++;
-        }
-        return Task.FromResult(new AccessImportReport(created, existing, granted, warnings));
-    }
-
-    /// <summary>How many times the one-time import was called.</summary>
-    public int ImportCalls { get; private set; }
 
     // ---- IInvitations --------------------------------------------------------------------------------------------
 
@@ -349,17 +320,31 @@ public sealed class FakeTenant(FakeIdentity identity) : ITenantAccess, IInvitati
         return held;
     }
 
+    private readonly HashSet<Guid> _suspendedAgencies = [];
+
+    /// <summary>Suspends or restores an agency as Tenant Service would: every one of its clients' people reads "AgencySuspended" with no permissions.</summary>
+    public void SetAgencySuspended(Guid agencyId, bool suspended)
+    {
+        if (suspended) _suspendedAgencies.Add(agencyId);
+        else _suspendedAgencies.Remove(agencyId);
+    }
+
     private ClientAccessInfo InfoOf(Member m)
     {
         var client = _clients[m.ClientId];
         var roles = m.Roles.Select(id => _roles.First(r => r.Id == id)).ToList();
         var active = m.Active && client.Active;
+        if (active && _suspendedAgencies.Contains(client.Agency))
+            return new ClientAccessInfo(m.ClientId, client.Name, client.Agency, "AgencySuspended", roles.Select(r => r.Name).Order().ToList(), []);
         return new ClientAccessInfo(m.ClientId, client.Name, client.Agency, active ? "Active" : "Inactive",
             roles.Select(r => r.Name).Order().ToList(), active ? roles.SelectMany(r => r.Codes).Distinct().Order().ToList() : []);
     }
 
-    private TenantMember ToMember(Member m) => new(m.MembershipId, m.Account, m.Name, m.Email, m.Active ? "Active" : "Inactive",
-        m.Roles.Select(id => new TenantRoleRef(id, _roles.First(r => r.Id == id).Name)).ToList());
+    // As the real service answers: while the client is off everyone's Status is Inactive, and OwnStatus is the person's own switch.
+    private TenantMember ToMember(Member m) => new(m.MembershipId, m.Account, m.Name, m.Email,
+        m.Active && (!_clients.TryGetValue(m.ClientId, out var client) || client.Active) ? "Active" : "Inactive",
+        m.Roles.Select(id => new TenantRoleRef(id, _roles.First(r => r.Id == id).Name)).ToList(),
+        m.Active ? "Active" : "Inactive");
 
     private TenantRole ToRole(Role r) => new(r.Id, r.Name, r.Description, r.System,
         r.Codes.Select(c => new TenantPermission(_permissionIds[c], c)).ToList());

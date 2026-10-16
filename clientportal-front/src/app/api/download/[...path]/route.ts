@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ApiError } from "@/server/api-client";
+import { ApiError, CLIENT_HEADER } from "@/server/api-client";
 import { env } from "@/server/env";
 import { withSession } from "@/server/with-session";
 
@@ -29,11 +29,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   return withSession(
     request,
-    async (token) => {
+    async (token, clientId) => {
       let response: Response;
       try {
         response = await fetch(`${env().portalApiUrl.replace(/\/+$/, "")}/api/v1/${path}${query}`, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${token}`, [CLIENT_HEADER]: clientId },
           cache: "no-store",
           signal: AbortSignal.timeout(60_000),
         });

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ApiError } from "@/server/api-client";
+import { ApiError, CLIENT_HEADER } from "@/server/api-client";
 import { env } from "@/server/env";
 import { checkRequest } from "@/server/request-guard";
 import { withSession } from "@/server/with-session";
@@ -21,12 +21,12 @@ export async function POST(request: NextRequest) {
 
   return withSession(
     request,
-    async (token) => {
+    async (token, clientId) => {
       let response: Response;
       try {
         response = await fetch(`${env().portalApiUrl.replace(/\/+$/, "")}/api/v1/payments/proof`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
+          headers: { Authorization: `Bearer ${token}`, [CLIENT_HEADER]: clientId },
           body: form,
           cache: "no-store",
           signal: AbortSignal.timeout(60_000),

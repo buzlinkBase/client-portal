@@ -16,7 +16,7 @@ public interface INoticeService
 }
 
 /// <summary>The notice board: announcements from the agency to all of its clients, or to one. A client sees only notices that are live.</summary>
-public sealed class NoticeService(IPortalDb db, IActivityRecorder activity, TimeProvider clock) : INoticeService
+public sealed class NoticeService(IPortalDb db, IActivityRecorder activity, TimeProvider clock, INotificationService? notifications = null) : INoticeService
 {
     public async Task<IReadOnlyList<NoticeDto>> ListAsync(Actor actor, CancellationToken ct = default)
     {
@@ -43,6 +43,16 @@ public sealed class NoticeService(IPortalDb db, IActivityRecorder activity, Time
         db.Notices.Add(notice);
         activity.Record(actor.AgencyId, notice.ClientId ?? Guid.Empty, actor.UserId, "notice.posted", "notice", notice.Title, entityId: notice.Id, actorName: actor.Name);
         await db.SaveChangesAsync(ct);
+
+        // A notice that is live now reaches the bell at once; one scheduled for later is announced by NotificationMaintenance when its time comes.
+        if (notifications is not null && notice.PublishAt <= now)
+        {
+            var clients = notice.ClientId is { } one
+                ? [one]
+                : await db.Clients.Where(c => c.AgencyId == actor.AgencyId && c.IsActive).Select(c => c.Id).ToListAsync(ct);
+            foreach (var clientId in clients)
+                await notifications.NotifyClientAsync(actor.AgencyId, clientId, "notice.posted", notice.Title, null, "/notices", Permissions.NoticesView, notice.Id, ct);
+        }
         return Map(notice, now);
     }
 

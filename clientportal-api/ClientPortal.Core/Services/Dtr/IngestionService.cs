@@ -31,7 +31,22 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
         var now = Now();
         var ids = rows.Select(r => r.ExternalId).ToList();
         var existing = await db.Clients.Where(c => c.AgencyId == ctx.AgencyId && c.ExternalId != null && ids.Contains(c.ExternalId)).ToDictionaryAsync(c => c.ExternalId!, ct);
-        var codes = await db.Clients.Where(c => c.AgencyId == ctx.AgencyId).Select(c => new { c.Code, c.ExternalId }).ToListAsync(ct);
+
+        // A client made from HRIS carries HRIS's id as its own id, so it is the same client even if its ExternalId was never filled in.
+        var guidIds = ids.Select(i => Guid.TryParse(i, out var g) ? g : (Guid?)null).Where(g => g is not null).Select(g => g!.Value).ToList();
+        if (guidIds.Count > 0)
+            foreach (var byId in await db.Clients.Where(c => c.AgencyId == ctx.AgencyId && guidIds.Contains(c.Id)).ToListAsync(ct))
+            {
+                var key = byId.Id.ToString("D");
+                if (existing.ContainsKey(key) || !ids.Contains(key))
+                    continue;
+                byId.ExternalId ??= key;
+                if (byId.ExternalId == key)
+                    existing[key] = byId;
+            }
+
+        var codes = (await db.Clients.Where(c => c.AgencyId == ctx.AgencyId).Select(c => new { c.Id, c.Code, c.ExternalId }).ToListAsync(ct))
+            .Select(c => new { c.Code, ExternalId = c.ExternalId ?? (existing.Values.Any(e => e.Id == c.Id) ? c.Id.ToString("D") : null) }).ToList();
         var errors = new List<IngestRowError>();
         var touched = new List<Client>();
 

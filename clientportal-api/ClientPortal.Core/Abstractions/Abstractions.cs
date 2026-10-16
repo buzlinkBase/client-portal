@@ -14,7 +14,6 @@ public interface IPortalDb
     DbSet<ClientRolePermission> RolePermissions { get; }
     DbSet<ClientUserRole> UserRoles { get; }
     DbSet<UserSiteAssignment> UserSites { get; }
-    DbSet<ClientUserInvite> Invites { get; }
     DbSet<ActivityLog> Activity { get; }
     DbSet<IntegrationSource> IntegrationSources { get; }
     DbSet<Post> Posts { get; }
@@ -46,7 +45,10 @@ public interface IPortalDb
     DbSet<Rating> Ratings { get; }
     DbSet<ManpowerRequest> ManpowerRequests { get; }
     DbSet<AgencySetting> AgencySettings { get; }
+    DbSet<AgencyBranding> AgencyBrandings { get; }
     DbSet<ExpiryAlertLog> ExpiryAlertLogs { get; }
+    DbSet<PortalNotification> Notifications { get; }
+    DbSet<PortalNotificationRead> NotificationReads { get; }
 
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 
@@ -145,9 +147,22 @@ public interface IFileStore
 /// <summary>An authenticated integration pushing data (resolved from its API key).</summary>
 public sealed record IngestContext(Guid AgencyId, Guid SourceId, string SourceName);
 
-public class PortalException(string message, int status = 400) : Exception(message)
+public class PortalException(string message, int status = 400, string? code = null) : Exception(message)
 {
     public int Status { get; } = status;
+
+    /// <summary>A stable, machine-readable reason (see <see cref="PortalErrorCodes"/>) for the few refusals the front end words itself.</summary>
+    public string? Code { get; } = code;
+}
+
+public static class PortalErrorCodes
+{
+    /// <summary>The agency that runs this client is suspended or on hold: nobody of its clients can use the portal for now.</summary>
+    public const string AgencySuspended = "agency_suspended";
+
+    public const string AgencySuspendedMessage = "This company's account is currently suspended. Please contact the company.";
+
+    public static PortalException AgencySuspendedError() => new(AgencySuspendedMessage, 403, AgencySuspended);
 }
 
 public class PortalSettings
@@ -183,5 +198,8 @@ public class PortalSettings
     /// <summary>Hour of the day (Philippine time) the reminder run happens.</summary>
     public int ReminderHour { get; set; } = 8;
     public long MaxUploadBytes { get; set; } = 10 * 1024 * 1024;
+
+    /// <summary>How long a notification stays in the bell's history before it is deleted (with who read it).</summary>
+    public int NotificationRetentionDays { get; set; } = 90;
 }
 

@@ -62,6 +62,9 @@ public sealed class TenantServiceClient(HttpClient http, IOptions<TenantServiceS
     public async Task SetMemberActiveAsync(Guid actingAccount, Guid clientId, Guid membershipId, bool active, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Patch, $"{Clients}/{clientId}/members/{membershipId}/status", new { status = active ? "Active" : "Inactive" }, actingAccount, ct);
 
+    public async Task RemoveMemberAsync(Guid actingAccount, Guid clientId, Guid membershipId, CancellationToken ct = default) =>
+        await SendAsync(HttpMethod.Delete, $"{Clients}/{clientId}/members/{membershipId}", null, actingAccount, ct);
+
     public async Task<IReadOnlyList<TenantRole>> ListRolesAsync(Guid actingAccount, Guid clientId, CancellationToken ct = default) =>
         Items(await SendAsync(HttpMethod.Get, $"{Clients}/{clientId}/roles", null, actingAccount, ct)).Select(ToRole).ToList();
 
@@ -85,17 +88,6 @@ public sealed class TenantServiceClient(HttpClient http, IOptions<TenantServiceS
 
     public async Task DeleteRoleAsync(Guid actingAccount, Guid clientId, Guid roleId, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Delete, $"{Clients}/{clientId}/roles/{roleId}", null, actingAccount, ct);
-
-    public async Task<AccessImportReport> ImportClientAsync(
-        Guid clientId, IReadOnlyList<LegacyRole> customRoles, IReadOnlyList<LegacyMember> members, CancellationToken ct = default)
-    {
-        var data = await SendAsync(HttpMethod.Put, $"{Access}/clients/{clientId}/import", new { customRoles, members }, null, ct);
-        return new AccessImportReport(
-            data.GetProperty("rolesCreated").GetInt32(),
-            data.GetProperty("rolesAlreadyThere").GetInt32(),
-            data.GetProperty("membersGranted").GetInt32(),
-            Strings(data, "warnings"));
-    }
 
     // ---- wire ----------------------------------------------------------------------------------------------------
 
@@ -122,7 +114,8 @@ public sealed class TenantServiceClient(HttpClient http, IOptions<TenantServiceS
         Str(e, "fullName"),
         Str(e, "email"),
         Str(e, "status") ?? string.Empty,
-        e.GetProperty("roles").EnumerateArray().Select(r => new TenantRoleRef(r.GetProperty("id").GetGuid(), Str(r, "name") ?? string.Empty)).ToList());
+        e.GetProperty("roles").EnumerateArray().Select(r => new TenantRoleRef(r.GetProperty("id").GetGuid(), Str(r, "name") ?? string.Empty)).ToList(),
+        Str(e, "ownStatus"));
 
     private static TenantPermission ToPermission(JsonElement e) => new(e.GetProperty("id").GetGuid(), Str(e, "code") ?? string.Empty);
 

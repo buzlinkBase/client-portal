@@ -35,6 +35,7 @@ public class Fixture
     public ClientAccessCache Cache { get; } = new(new MemoryCache(new MemoryCacheOptions()));
     public ClientAccessResolver Resolver { get; }
     public ClientUserService Users { get; }
+    public ClientDirectory Directory { get; }
     public ClientRoleService Roles { get; }
     public AgencyClientService Agency { get; }
     public ClientAuthService Auth { get; }
@@ -67,9 +68,10 @@ public class Fixture
         var resolver = new PermissionResolver(Db);
         var activity = new ActivityRecorder(Db, clock);
         Resolver = new ClientAccessResolver(Db, Tenant, Cache, clock);
-        Users = new ClientUserService(Db, Tenant, Tenant, Identity, Cache, activity, clock);
+        Directory = new ClientDirectory(Db, Tenant, Cache, activity, clock);
+        Users = new ClientUserService(Db, Tenant, Tenant, Identity, Cache, activity, clock, Directory);
         Roles = new ClientRoleService(Db, resolver, Tenant, Cache, activity);
-        Agency = new AgencyClientService(Db, Tenant, Tenant, Cache, activity, clock);
+        Agency = new AgencyClientService(Db, Tenant, Cache, activity, clock);
         Auth = new ClientAuthService(Db, Identity, Tenant, Resolver, activity, opts, clock);
         var agencyAccount = Guid.NewGuid();
         Tenant.AgencyAccounts.Add(agencyAccount);
@@ -78,7 +80,10 @@ public class Fixture
 
     public async Task<(Client Client, ClientUser Admin, Actor AdminActor)> NewClientAsync(string code = "LGU")
     {
-        var dto = await Agency.CreateAsync(AgencyActor, new CreateClientRequest(code, code + " Corp", null, $"admin@{code}.test", "Admin", null));
+        // As in production: HRIS has the client, and inviting its first admin makes the portal's copy under the same id.
+        var hrisClient = new HrisClientRef(Guid.NewGuid(), code, code + " Corp");
+        await Users.InviteAsync(AgencyActor, null, new InviteUserRequest($"admin@{code}.test", "Admin", null, null, true, hrisClient));
+        var dto = new { Id = hrisClient.Id };
         var accepted = await Auth.AcceptInviteAsync(new AcceptInviteRequest(Tenant.LastToken, "Passw0rd!long"), null);
         accepted.User.IsClientAdmin.Should().BeTrue();
         var admin = await Db.Users.FirstAsync(u => u.ClientId == dto.Id);

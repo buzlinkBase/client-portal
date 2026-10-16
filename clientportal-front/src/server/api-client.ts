@@ -6,11 +6,16 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** A stable reason from the API for the few refusals the page words itself, e.g. "agency_suspended". */
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
   }
 }
+
+/** The agency that runs this client is suspended or on hold: nobody of its clients can use the portal for now. */
+export const AGENCY_SUSPENDED = "agency_suspended";
 
 interface Envelope {
   message?: string;
@@ -29,7 +34,12 @@ export interface CallOptions {
   /** Raw JSON text to forward as-is (the BFF proxy). */
   rawBody?: string;
   forwardedFor?: string | null;
+  /** The client the request is for; someone in several clients must say which (the API reads it from X-Client-Id). */
+  clientId?: string;
 }
+
+/** The header the portal API reads the working client from. */
+export const CLIENT_HEADER = "X-Client-Id";
 
 export interface ApiResult<T = unknown> {
   status: number;
@@ -42,6 +52,7 @@ export async function callApi<T = unknown>(path: string, options: CallOptions = 
   const headers: Record<string, string> = { Accept: "application/json" };
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   if (options.forwardedFor) headers["X-Forwarded-For"] = options.forwardedFor;
+  if (options.clientId) headers[CLIENT_HEADER] = options.clientId;
 
   let body: string | undefined;
   if (options.rawBody) body = options.rawBody;
@@ -75,7 +86,9 @@ export async function callApi<T = unknown>(path: string, options: CallOptions = 
       throw new ApiError(response.status, "The portal service had a problem. Try again in a moment.");
     }
     const message = isEnvelope(parsed) && parsed.message ? parsed.message : "The request failed.";
-    throw new ApiError(response.status, message);
+    const data = isEnvelope(parsed) ? parsed.data : undefined;
+    const code = typeof data === "object" && data !== null && "code" in data && typeof data.code === "string" ? data.code : undefined;
+    throw new ApiError(response.status, message, code);
   }
   return { status: response.status, data: (isEnvelope(parsed) ? parsed.data : parsed) as T };
 }

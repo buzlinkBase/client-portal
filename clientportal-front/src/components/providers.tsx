@@ -2,14 +2,13 @@
 
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { App as AntApp, ConfigProvider } from "antd";
+import { App as AntApp } from "antd";
 import { useState, type ReactNode } from "react";
+import { ThemeProvider } from "@/components/theme-provider";
 import { HttpError } from "@/lib/http";
+import type { ThemeId } from "@/lib/theme";
 
-// Same brand teal as the HRIS app.
-const BRAND = "#1DA081";
-
-export function Providers({ children }: { children: ReactNode }) {
+export function Providers({ children, theme }: { children: ReactNode; theme: ThemeId }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -26,11 +25,11 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <AntdRegistry>
-      <ConfigProvider theme={{ token: { colorPrimary: BRAND, borderRadius: 8, colorBgLayout: "#f4f7f6" } }}>
+      <ThemeProvider initial={theme}>
         <AntApp>
           <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
         </AntApp>
-      </ConfigProvider>
+      </ThemeProvider>
     </AntdRegistry>
   );
 }
