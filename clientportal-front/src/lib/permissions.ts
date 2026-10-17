@@ -23,4 +23,5 @@ export const P = {
   disputesCreate: "disputes:create",
 } as const;
 
-export const can = (user: SessionUser, permission: string) => user.isClientAdmin || user.permissions.includes(permission);
+/** No admin shortcut: the API already hands admins every permission of the sections the agency switched on, and nothing beyond them. */
+export const can = (user: SessionUser, permission: string) => user.permissions.includes(permission);

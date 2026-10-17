@@ -46,19 +46,23 @@ public sealed class AgencyClientService(
         activity.Record(client.AgencyId, client.Id, actor.UserId, active ? "client.activated" : "client.deactivated", "client", client.Code);
         await db.SaveChangesAsync(ct);
         cache.InvalidateClient(client.Id);
-        if (live is not null)
-        {
-            try
-            {
-                // Open browsers of the client's people ask again at once (they may have just lost access) rather than on their next request.
-                await live.ClientAccessChangedAsync(client.Id, active ? "activated" : "deactivated", ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // The change is made; this only makes it felt sooner.
-            }
-        }
+        // Open browsers of the client's people ask again at once (they may have just lost access) rather than on their next request.
+        await AnnounceAsync(client.Id, active ? "activated" : "deactivated", ct);
         return new ClientDto(client.Id, client.Code, client.Name, client.ExternalId, client.IsActive);
+    }
+
+    /// <summary>Tells the client's open browsers that what they may do changed. The change is already made; this only makes it felt sooner, so a failure is swallowed.</summary>
+    private async Task AnnounceAsync(Guid clientId, string reason, CancellationToken ct)
+    {
+        if (live is null)
+            return;
+        try
+        {
+            await live.ClientAccessChangedAsync(clientId, reason, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+        }
     }
 
     public async Task<IReadOnlyDictionary<PortalModule, bool>> GetModulesAsync(Actor actor, Guid clientId, CancellationToken ct = default)
@@ -91,6 +95,10 @@ public sealed class AgencyClientService(
 
         activity.Record(client.AgencyId, client.Id, actor.UserId, "client.modules-changed", "client", string.Join(",", request.Modules.Select(m => $"{m.Key}={m.Value}")));
         await db.SaveChangesAsync(ct);
+        // What each person may see depends on these switches, and their open browsers hold the permissions they signed in with: forget the
+        // remembered answers and tell them to ask again, so the menu and pages change now rather than at their next sign-in.
+        cache.InvalidateClient(client.Id);
+        await AnnounceAsync(client.Id, "modules-changed", ct);
         return await GetModulesAsync(actor, clientId, ct);
     }
 

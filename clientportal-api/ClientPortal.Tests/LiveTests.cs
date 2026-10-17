@@ -665,6 +665,32 @@ public class ClientSwitchAnnouncementTests
     }
 
     [Fact]
+    public async Task Changing_a_clients_sections_announces_it_so_open_browsers_pick_up_the_new_menu()
+    {
+        var f = new Fixture();
+        var live = new RecordingLive();
+        var agency = new AgencyClientService(f.Db, f.Tenant, f.Cache, new ActivityRecorder(f.Db, TimeProvider.System), TimeProvider.System, live);
+        var (client, _, _) = await f.NewClientAsync();
+
+        await agency.SetModulesAsync(f.AgencyActor, client.Id, new SetModulesRequest(new Dictionary<PortalModule, bool> { [PortalModule.Invoicing] = false }));
+
+        live.AccessChanges.Should().ContainSingle().Which.Should().Be((client.Id, "modules-changed"));
+    }
+
+    [Fact]
+    public async Task A_failed_announcement_does_not_undo_a_change_to_a_clients_sections()
+    {
+        var f = new Fixture();
+        var live = new RecordingLive { Fail = true };
+        var agency = new AgencyClientService(f.Db, f.Tenant, f.Cache, new ActivityRecorder(f.Db, TimeProvider.System), TimeProvider.System, live);
+        var (client, _, _) = await f.NewClientAsync();
+
+        var modules = await agency.SetModulesAsync(f.AgencyActor, client.Id, new SetModulesRequest(new Dictionary<PortalModule, bool> { [PortalModule.Invoicing] = false }));
+
+        modules[PortalModule.Invoicing].Should().BeFalse();
+    }
+
+    [Fact]
     public async Task A_client_switched_off_in_hris_is_announced_and_a_failed_announcement_does_not_undo_it()
     {
         var f = new Fixture();

@@ -104,7 +104,9 @@ public sealed record Actor(
     Guid AgencyId, Guid? ClientId, Guid? UserId, string Name, bool IsAgency, bool IsClientAdmin, IReadOnlySet<string> Permissions,
     IReadOnlySet<string>? AgencyPermissions = null, Guid? AccountId = null)
 {
-    public bool Has(string permission) => IsAgency || IsClientAdmin || Permissions.Contains(permission);
+    // A client admin's Permissions already hold every permission of the sections the agency switched on, so there is no admin shortcut here:
+    // a section switched off stays off for admins too.
+    public bool Has(string permission) => IsAgency || Permissions.Contains(permission);
 
     /// <summary>
     /// The caller's login in AuthApi, which is who Tenant Service knows them as. For a client user <see cref="UserId"/> is the portal's own

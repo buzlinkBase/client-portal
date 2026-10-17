@@ -41,7 +41,7 @@ public class DtrFixture : Fixture
         Client = await Db.Clients.FirstAsync();
         Client.IsActive = true;
         await Db.SaveChangesAsync();
-        Admin = new Actor(AgencyId, Client.Id, Guid.NewGuid(), "Client Admin", false, true, new HashSet<string>());
+        Admin = new Actor(AgencyId, Client.Id, Guid.NewGuid(), "Client Admin", false, true, Permissions.All.Select(p => p.Key).ToHashSet());
         return this;
     }
 

@@ -87,7 +87,7 @@ public class Fixture
         var accepted = await Auth.AcceptInviteAsync(new AcceptInviteRequest(Tenant.LastToken, "Passw0rd!long"), null);
         accepted.User.IsClientAdmin.Should().BeTrue();
         var admin = await Db.Users.FirstAsync(u => u.ClientId == dto.Id);
-        var actor = new Actor(AgencyId, dto.Id, admin.Id, "Admin", false, true, new HashSet<string>(), null, admin.AuthUserId);
+        var actor = new Actor(AgencyId, dto.Id, admin.Id, "Admin", false, true, Permissions.All.Select(p => p.Key).ToHashSet(), null, admin.AuthUserId);
         return (await Db.Clients.FirstAsync(c => c.Id == dto.Id), admin, actor);
     }
 
