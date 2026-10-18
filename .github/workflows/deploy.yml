@@ -1,0 +1,179 @@
+name: main-deploy
+
+# The API and the web app run on separate droplets: each side is tested, built, pushed to Docker Hub
+# and deployed to its own droplet, and only when its own folder changed (Run workflow deploys both).
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  API_IMAGE: jhoncee2018/clientportal-api
+  FRONT_IMAGE: jhoncee2018/clientportal-front
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      front: ${{ steps.filter.outputs.front }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check path changes
+        id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            api:
+              - 'clientportal-api/**'
+              - '.github/workflows/deploy.yml'
+            front:
+              - 'clientportal-front/**'
+              - '.github/workflows/deploy.yml'
+
+  # ─── API ──────────────────────────────────────────────────────────────────
+  api:
+    needs: changes
+    if: needs.changes.outputs.api == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      # In-memory end-to-end + unit tests; no MySQL or broker needed.
+      - name: Test
+        run: dotnet test clientportal-api/ClientPortalApi.sln -c Release
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v5
+        with:
+          context: clientportal-api
+          push: true
+          tags: |
+            ${{ env.API_IMAGE }}:latest
+            ${{ env.API_IMAGE }}:${{ github.sha }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+
+      - name: Deploy to API droplet
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.API_DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          script: |
+            set -e
+            cd /opt/clientportal-api
+
+            docker compose pull api
+            docker compose up -d --no-deps api
+
+            echo "Waiting for /health/ready..."
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:8080/health/ready > /dev/null; then
+                echo "API is ready."
+                docker image prune -f
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "API did not become ready in time." >&2
+            docker compose logs --tail=100 api
+            exit 1
+
+  # ─── Web app (Next BFF) ───────────────────────────────────────────────────
+  front:
+    needs: changes
+    if: needs.changes.outputs.front == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: clientportal-front
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clientportal-front/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: clientportal-front/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push web image
+        uses: docker/build-push-action@v5
+        with:
+          context: clientportal-front
+          push: true
+          tags: |
+            ${{ env.FRONT_IMAGE }}:latest
+            ${{ env.FRONT_IMAGE }}:${{ github.sha }}
+          # Baked into the Content-Security-Policy at build time (see next.config.ts).
+          build-args: |
+            PORTAL_HUB_URL=${{ vars.PORTAL_HUB_URL }}
+          cache-from: type=gha,scope=front
+          cache-to: type=gha,scope=front,mode=max
+
+      - name: Deploy to web droplet
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.FRONT_DROPLET_HOST }}
+          username: ${{ secrets.DROPLET_USER }}
+          key: ${{ secrets.DROPLET_SSH_KEY }}
+          script: |
+            set -e
+            cd /opt/clientportal-front
+
+            docker compose pull front
+            docker compose up -d --no-deps front
+
+            echo "Waiting for the web app..."
+            for i in $(seq 1 30); do
+              if curl -fsS -o /dev/null http://127.0.0.1:3300/; then
+                echo "Web app is up."
+                docker image prune -f
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "Web app did not come up in time." >&2
+            docker compose logs --tail=100 front
+            exit 1

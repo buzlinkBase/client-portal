@@ -1,9 +1,12 @@
 FROM node:24-alpine AS build
 WORKDIR /app
 RUN corepack enable
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
+# The live hub's browser-facing address is baked into the Content-Security-Policy by next.config.ts at build time.
+ARG PORTAL_HUB_URL=""
+ENV PORTAL_HUB_URL=$PORTAL_HUB_URL
 RUN pnpm build
 
 FROM node:24-alpine AS runtime

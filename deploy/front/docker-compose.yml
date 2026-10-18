@@ -1,0 +1,26 @@
+# Client Portal web droplet. Lives at /opt/clientportal-front next to Caddyfile and .env (from clientportal-front/.env.example).
+# CI only pulls and restarts the `front` service; Caddy keeps running.
+services:
+  front:
+    image: jhoncee2018/clientportal-front:latest
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # Host-only: CI's health check uses it. The public way in is Caddy.
+      - "127.0.0.1:3300:3300"
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  caddy-data:
+  caddy-config:

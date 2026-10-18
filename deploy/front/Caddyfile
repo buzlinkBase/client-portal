@@ -1,0 +1,6 @@
+# Replace the placeholder, then `docker compose up -d`. Caddy gets and renews the certificate itself.
+# Caddy sets X-Forwarded-For to the visitor's address (a forged one from the browser is dropped); the app passes it on to the API.
+portal.example.com {
+	encode gzip
+	reverse_proxy front:3300
+}
