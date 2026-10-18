@@ -122,14 +122,14 @@ export function PortalShell({
         {navMenu}
         {tryHris}
       </Sider>
-      <Drawer placement="left" size={280} open={navOpen} onClose={() => setNavOpen(false)} rootClassName="lg:hidden" classNames={{ body: "p-0!" }}>
+      <Drawer placement="left" size={280} open={navOpen} onClose={() => setNavOpen(false)} rootClassName="lg:hidden!" classNames={{ body: "p-0!" }}>
         {brand}
         {navMenu}
         {tryHris}
       </Drawer>
       <Layout className="min-h-dvh min-w-0">
         <Header className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-gray-100 px-3 sm:gap-3 sm:px-6">
-          <Button className="lg:hidden" type="text" aria-label="Open menu" icon={<MenuOutlined />} onClick={() => setNavOpen(true)} />
+          <Button className="lg:hidden!" type="text" aria-label="Open menu" icon={<MenuOutlined />} onClick={() => setNavOpen(true)} />
           <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
             {clients.length > 1 ? (
               <Select
