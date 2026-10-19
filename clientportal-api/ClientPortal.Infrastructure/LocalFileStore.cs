@@ -31,6 +31,15 @@ public sealed class LocalFileStore : IFileStore
         return Task.FromResult(stream);
     }
 
+    public Task<int> DeleteFolderAsync(string folder, CancellationToken ct = default)
+    {
+        var path = Resolve(folder);
+        if (!Directory.Exists(path)) return Task.FromResult(0);
+        var count = Directory.GetFiles(path, "*", SearchOption.AllDirectories).Length;
+        Directory.Delete(path, recursive: true);
+        return Task.FromResult(count);
+    }
+
     private string Resolve(string key)
     {
         if (string.IsNullOrWhiteSpace(key) || key.Contains("..") || Path.IsPathRooted(key))

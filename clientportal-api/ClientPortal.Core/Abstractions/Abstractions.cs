@@ -144,6 +144,9 @@ public interface IFileStore
 {
     Task SaveAsync(string key, Stream content, string contentType, CancellationToken ct = default);
     Task<Stream?> OpenAsync(string key, CancellationToken ct = default);
+
+    /// <summary>Deletes every file under a folder (an agency's, when its account is erased). Returns how many went; none is not an error.</summary>
+    Task<int> DeleteFolderAsync(string folder, CancellationToken ct = default);
 }
 
 /// <summary>An authenticated integration pushing data (resolved from its API key).</summary>

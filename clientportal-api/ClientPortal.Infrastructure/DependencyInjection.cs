@@ -63,6 +63,8 @@ public static class DependencyInjection
                 x.AddConsumer<ClientChangedConsumer>();
                 // Hears HRIS's attendance: posted DTR rows to add or replace, and rows it deleted or unposted. Answers each message.
                 x.AddConsumer<HrisAttendanceConsumer, HrisAttendanceConsumerDefinition>();
+                // Hears Tenant Service's erasure of an agency's whole account (two platform operators approved it) and deletes the agency's data.
+                x.AddConsumer<HrisCompanyPurgeConsumer, HrisCompanyPurgeConsumerDefinition>();
                 // Hears Tenant Service's "what this person may do changed" and the portal's own live signals. Every instance must hear each one
                 // (it holds its own browsers and remembered answers), so it is bound to a queue of its own below rather than the shared one.
                 x.AddConsumer<LivePushConsumer>();
@@ -94,6 +96,7 @@ public static class DependencyInjection
             // No broker: one server, so the signals go straight to the browsers connected to it.
             services.AddScoped<ILiveEvents, DirectLiveEvents>();
         }
+        services.AddScoped<AgencyDataEraser>();
         services.AddSingleton<IFileStore>(_ => new LocalFileStore(config["Storage:Root"] ?? Path.Combine(AppContext.BaseDirectory, "App_Data", "files")));
         return services;
     }

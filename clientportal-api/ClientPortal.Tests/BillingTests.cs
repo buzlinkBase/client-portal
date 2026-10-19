@@ -24,6 +24,13 @@ public sealed class MemoryFileStore : IFileStore
 
     public Task<Stream?> OpenAsync(string key, CancellationToken ct = default) =>
         Task.FromResult<Stream?>(Files.TryGetValue(key, out var bytes) ? new MemoryStream(bytes) : null);
+
+    public Task<int> DeleteFolderAsync(string folder, CancellationToken ct = default)
+    {
+        var keys = Files.Keys.Where(k => k.StartsWith(folder.TrimEnd('/') + "/", StringComparison.Ordinal)).ToList();
+        foreach (var key in keys) Files.Remove(key);
+        return Task.FromResult(keys.Count);
+    }
 }
 
 /// <summary>A client with billable, client-signed-off time logs, a billing profile and a rate, plus two agency users (a preparer and an approver).</summary>
