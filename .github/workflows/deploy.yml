@@ -1,7 +1,5 @@
 name: main-deploy
 
-# The API and the web app run on separate droplets: each side is tested, built, pushed to Docker Hub
-# and deployed to its own droplet, and only when its own folder changed (Run workflow deploys both).
 on:
   push:
     branches:
@@ -45,6 +43,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    environment: production   # <-- Required to pull secrets from 'production' environment
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -53,7 +52,6 @@ jobs:
         with:
           dotnet-version: 9.0.x
 
-      # In-memory end-to-end + unit tests; no MySQL or broker needed.
       - name: Test
         run: dotnet test clientportal-api/ClientPortalApi.sln -c Release
 
@@ -108,6 +106,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.front == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    environment: production   # <-- Required to pull secrets from 'production' environment
     timeout-minutes: 30
     defaults:
       run:
@@ -146,9 +145,8 @@ jobs:
           tags: |
             ${{ env.FRONT_IMAGE }}:latest
             ${{ env.FRONT_IMAGE }}:${{ github.sha }}
-          # Baked into the Content-Security-Policy at build time (see next.config.ts).
           build-args: |
-            PORTAL_HUB_URL=${{ vars.PORTAL_HUB_URL }}
+            PORTAL_HUB_URL=${{ secrets.PORTAL_HUB_URL }}  # <-- Updated to secrets
           cache-from: type=gha,scope=front
           cache-to: type=gha,scope=front,mode=max
 
