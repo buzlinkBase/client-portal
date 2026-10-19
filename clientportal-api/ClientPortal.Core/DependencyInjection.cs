@@ -30,6 +30,8 @@ public static class DependencyInjection
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<INotificationMaintenance, NotificationMaintenance>();
         services.AddScoped<IIngestionService, IngestionService>();
+        // Attendance HRIS sends over the message bus (see HrisAttendanceConsumer).
+        services.AddScoped<IHrisAttendanceService, HrisAttendanceService>();
         services.AddScoped<IBrandingService, BrandingService>();
         services.AddScoped<IIntegrationSourceService, IntegrationSourceService>();
         services.AddScoped<IDtrQueryService, DtrQueryService>();

@@ -61,6 +61,8 @@ public static class DependencyInjection
             {
                 // Hears HRIS's "a client changed", so the portal's copy (and its users' access) follows HRIS without anyone setting a client up here.
                 x.AddConsumer<ClientChangedConsumer>();
+                // Hears HRIS's attendance: posted DTR rows to add or replace, and rows it deleted or unposted. Answers each message.
+                x.AddConsumer<HrisAttendanceConsumer, HrisAttendanceConsumerDefinition>();
                 // Hears Tenant Service's "what this person may do changed" and the portal's own live signals. Every instance must hear each one
                 // (it holds its own browsers and remembered answers), so it is bound to a queue of its own below rather than the shared one.
                 x.AddConsumer<LivePushConsumer>();

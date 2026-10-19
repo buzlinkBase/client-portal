@@ -13,6 +13,13 @@ public interface IIngestionService
     Task<IngestResult> UpsertGuardsAsync(IngestContext ctx, IReadOnlyList<GuardIngest> rows, CancellationToken ct = default);
     Task<IngestResult> UpsertSchedulesAsync(IngestContext ctx, IReadOnlyList<ScheduleIngest> rows, CancellationToken ct = default);
     Task<IngestResult> UpsertDtrAsync(IngestContext ctx, IReadOnlyList<DtrIngest> rows, CancellationToken ct = default);
+
+    /// <summary>
+    /// Drops time logs the source no longer has (deleted or unposted there). A verified/signed-off row, or one dated inside a locked period, is
+    /// refused and kept. An id the portal never received counts as removed, so sending the same removal again changes nothing.
+    /// </summary>
+    Task<IngestResult> RemoveDtrAsync(IngestContext ctx, IReadOnlyList<string> externalIds, CancellationToken ct = default);
+
     Task<IngestResult> UpsertInvoicesAsync(IngestContext ctx, IReadOnlyList<IngestInvoice> rows, CancellationToken ct = default);
 }
 
@@ -347,6 +354,47 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
         return Result(rows.Count, errors);
     }
 
+    public async Task<IngestResult> RemoveDtrAsync(IngestContext ctx, IReadOnlyList<string> externalIds, CancellationToken ct = default)
+    {
+        EnsureBatch(externalIds.Count);
+        var ids = externalIds.Where(i => !string.IsNullOrWhiteSpace(i)).Distinct().ToList();
+        var records = await db.DtrRecords
+            .Where(r => r.AgencyId == ctx.AgencyId && r.Source == ctx.SourceName && ids.Contains(r.ExternalId))
+            .ToListAsync(ct);
+        var clientIds = records.Select(r => r.ClientId).Distinct().ToList();
+        var periods = await db.DtrPeriods.Where(p => clientIds.Contains(p.ClientId)).ToListAsync(ct);
+        var errors = new List<IngestRowError>();
+        var removable = new List<DtrRecord>();
+
+        foreach (var record in records)
+        {
+            if (record.Status != DtrStatus.Pending)
+                errors.Add(new(record.ExternalId, "This record is verified and locked; it can no longer be changed."));
+            else if (InLockedPeriod(periods, record.ClientId, record.SiteId, record.WorkDate))
+                errors.Add(new(record.ExternalId, "This date falls in a period that was already verified and locked."));
+            else
+                removable.Add(record);
+        }
+
+        if (removable.Count > 0)
+        {
+            var removeIds = removable.Select(r => r.Id).ToList();
+            db.DtrPunches.RemoveRange(await db.DtrPunches.Where(p => removeIds.Contains(p.DtrRecordId)).ToListAsync(ct));
+            db.DtrAnomalies.RemoveRange(await db.DtrAnomalies.Where(a => removeIds.Contains(a.DtrRecordId)).ToListAsync(ct));
+            // A client's comment on a line that no longer exists has nothing left to point at.
+            db.DtrFlags.RemoveRange(await db.DtrFlags.Where(f => removeIds.Contains(f.DtrRecordId)).ToListAsync(ct));
+            db.DtrRecords.RemoveRange(removable);
+            await db.SaveChangesAsync(ct);
+        }
+
+        // Blank ids are refused (and counted) like any other bad row.
+        errors.AddRange(externalIds.Where(string.IsNullOrWhiteSpace).Select(_ => new IngestRowError("", "ExternalId is required.")));
+        return Result(externalIds.Count, errors);
+    }
+
+    private static bool InLockedPeriod(List<DtrPeriod> periods, Guid clientId, Guid siteId, DateOnly workDate) =>
+        periods.Any(p => p.ClientId == clientId && (p.SiteId is null || p.SiteId == siteId) && workDate >= p.From && workDate <= p.To);
+
     /// <summary>
     /// Invoices made by another billing system. They are recorded as drafts and go through the same review and approval as an uploaded
     /// invoice, then are tracked, paid and reported like any other. By default they are kept as records (the other system already
@@ -469,7 +517,7 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
 
         if (existing.TryGetValue(row.ExternalId, out var current) && current.Status != DtrStatus.Pending)
             return "This record is verified and locked; it can no longer be changed.";
-        if (periods.Any(p => p.ClientId == client.Id && (p.SiteId is null || p.SiteId == site.Id) && row.WorkDate >= p.From && row.WorkDate <= p.To))
+        if (InLockedPeriod(periods, client.Id, site.Id, row.WorkDate))
             return "This date falls in a period that was already verified and locked.";
         return null;
     }

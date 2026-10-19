@@ -158,9 +158,10 @@ jobs:
           key: ${{ secrets.FRONT_DROPLET_SSH_KEY }}
           script: |
             set -e
-            cd /opt/clientportal-front
+            BRANCH="${{ github.ref_name }}"
+            cd "/opt/hris-react/hris-deployment"
 
-            docker compose pull front
+            docker compose pull client-portal
             docker compose up -d --no-deps front
 
             echo "Waiting for the web app..."
