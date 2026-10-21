@@ -18,8 +18,12 @@ import type {
   DtrPage,
   DtrPeriod,
   HeadcountRow,
+  InvoiceAttachment,
   InvoiceDetail,
+  InvoiceTimeLog,
   InvoicePage,
+  LiveToday,
+  LiveTrends,
   PaymentSummary,
   InviteUserInput,
   PermissionInfo,
@@ -82,7 +86,13 @@ export const useInvoices = (page: number) =>
 
 export const useInvoice = (id: string) => useQuery({ queryKey: ["invoice", id], queryFn: () => bff<InvoiceDetail>(`portal/invoices/${id}`) });
 
-export const useBalance = () => useQuery({ queryKey: ["balance"], queryFn: () => bff<ClientBalance>("portal/balance") });
+export const useInvoiceTimeLogs = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: ["invoice-time-logs", id], queryFn: () => bff<InvoiceTimeLog[]>(`invoices/${id}/time-logs`), enabled });
+
+export const useInvoiceAttachments = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: ["invoice-attachments", id], queryFn: () => bff<InvoiceAttachment[]>(`invoices/${id}/attachments`), enabled });
+
+export const useBalance = (enabled = true) => useQuery({ queryKey: ["balance"], queryFn: () => bff<ClientBalance>("portal/balance"), enabled });
 
 export const useMyPayments = () => useQuery({ queryKey: ["payments"], queryFn: () => bff<PaymentSummary[]>("payments/mine") });
 
@@ -132,7 +142,7 @@ export const useDispute = (id: string | null) =>
 
 export const useCreateDispute = () =>
   useAction(
-    (v: { invoiceId: string; invoiceLineId: string | null; amount: number; reason: string }) =>
+    (v: { invoiceId: string; invoiceLineId: string | null; amount: number; reason: string; dtrRecordId: string | null }) =>
       bff<DisputeDetail>("disputes", { method: "POST", json: v }),
     [["disputes"], ["invoice"]],
   );
@@ -168,6 +178,30 @@ export const useCreateRole = () => useAction((input: RoleInput) => bff<PortalRol
 export const useUpdateRole = () =>
   useAction((v: { id: string; input: RoleInput }) => bff<PortalRole>(`roles/${v.id}`, { method: "PUT", json: v.input }), [keys.roles, keys.users]);
 export const useDeleteRole = () => useAction((id: string) => bff(`roles/${id}`, { method: "DELETE" }), [keys.roles]);
+
+// ---- live attendance ----
+
+export const LIVE_KEY = ["live"] as const;
+
+/**
+ * Today's attendance. The live line refreshes it the moment punches arrive; the minute poll keeps shift phases (not yet in, absent)
+ * moving when nothing is punched, and is the fallback when live updates are off.
+ */
+export const useLiveToday = (siteId: string | undefined) =>
+  useQuery({
+    queryKey: [...LIVE_KEY, "today", siteId],
+    queryFn: () => bff<LiveToday>(`live/today${toQuery({ siteId })}`),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    placeholderData: (previous) => previous,
+  });
+
+export const useLiveTrends = (days: number, siteId: string | undefined) =>
+  useQuery({
+    queryKey: [...LIVE_KEY, "trends", days, siteId],
+    queryFn: () => bff<LiveTrends>(`live/trends${toQuery({ days, siteId })}`),
+    placeholderData: (previous) => previous,
+  });
 
 // ---- the bell ----
 

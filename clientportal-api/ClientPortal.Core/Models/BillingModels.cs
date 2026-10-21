@@ -31,14 +31,15 @@ public sealed record InvoiceSummaryDto(
     DeliveryMode Delivery, bool ShowInPortal, DateOnly PeriodFrom, DateOnly PeriodTo, DateOnly InvoiceDate, DateOnly DueDate, decimal Total, decimal MemoTotal,
     decimal AmountPaid, decimal Balance, int DaysOverdue, bool HasFile);
 
-public sealed record InvoiceLineDto(Guid Id, InvoiceLineKind Kind, string Description, string? ShiftName, decimal Quantity, decimal UnitRate, decimal Amount, string? Reason);
+public sealed record InvoiceLineDto(Guid Id, InvoiceLineKind Kind, string Description, string? ShiftName, decimal Quantity, decimal UnitRate, decimal Amount, string? Reason, string? GroupKey);
 public sealed record DeliveryDto(Guid Id, string ToEmails, bool Succeeded, string? Error, DateTime At, string SentBy);
 
 public sealed record InvoiceDetailDto(
     InvoiceSummaryDto Summary, decimal Subtotal, decimal VatAmount, decimal WithholdingExpected, string? Notes, string? FileName, string? VoidReason,
     string CreatedBy, string? SubmittedBy, DateTime? SubmittedAt, string? ApprovedBy, DateTime? ApprovedAt, string? IssuedBy, DateTime? IssuedAt, string? VoidedBy, DateTime? VoidedAt,
     int DtrSummaryRecords, IReadOnlyList<InvoiceLineDto> Lines, IReadOnlyList<DeliveryDto> Deliveries, IReadOnlyList<PaymentSummaryDto> Payments,
-    IReadOnlyList<MemoDto> Memos);
+    IReadOnlyList<MemoDto> Memos, string? ReferenceNo = null, Guid? BillingRunId = null, Guid? ArrangementId = null, string? ArrangementName = null,
+    bool ManualNumber = false, int Attachments = 0);
 
 public sealed record InvoicePage(IReadOnlyList<InvoiceSummaryDto> Rows, int Total);
 

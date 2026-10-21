@@ -13,7 +13,8 @@ public sealed record DtrRowDto(
     Guid Id, DateOnly WorkDate, Guid SiteId, string SiteName, Guid PostId, string PostName, Guid GuardId, string GuardName, string ShiftName,
     DateTime? TimeIn, DateTime? TimeOut, int BreakMinutes, int LateMinutes, int UndertimeMinutes,
     decimal RegularHours, decimal OvertimeHours, decimal NightDiffHours, decimal HolidayHours,
-    DtrStatus Status, IReadOnlyList<AnomalyDto> Anomalies, IReadOnlyList<FlagDto> Flags);
+    DtrStatus Status, IReadOnlyList<AnomalyDto> Anomalies, IReadOnlyList<FlagDto> Flags,
+    string DayType = DtrDayTypes.Regular, bool Absent = false, decimal LeaveHours = 0, string? LeaveType = null, string? DeploymentRole = null, string? EventTag = null);
 
 public sealed record DtrTotals(decimal Regular, decimal Overtime, decimal NightDiff, decimal Holiday, int Records, int Anomalies);
 public sealed record DtrPage(IReadOnlyList<DtrRowDto> Rows, int Total, DtrTotals Totals);

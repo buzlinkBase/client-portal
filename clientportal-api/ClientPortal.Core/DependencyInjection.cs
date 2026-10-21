@@ -2,7 +2,11 @@ using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Security;
 using ClientPortal.Core.Services;
 using ClientPortal.Core.Services.Billing;
+using ClientPortal.Core.Services.Billing.Documents;
+using ClientPortal.Core.Services.Billing.Formats;
+using ClientPortal.Core.Services.Billing.Pricing;
 using ClientPortal.Core.Services.Dtr;
+using ClientPortal.Core.Services.Live;
 using ClientPortal.Core.Services.Operations;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -38,6 +42,21 @@ public static class DependencyInjection
         services.AddScoped<IDtrPeriodService, DtrPeriodService>();
         services.AddScoped<IBillingProfileService, BillingProfileService>();
         services.AddScoped<IInvoiceMailer, InvoiceMailer>();
+        // Billing formats: one strategy per pricing method, chosen by the format (see BillingEngine).
+        services.AddSingleton<IPricingStrategy, ContractDeductionStrategy>();
+        services.AddSingleton<IPricingStrategy, RequiredVsActualStrategy>();
+        services.AddSingleton<IPricingStrategy, DailyActualStrategy>();
+        services.AddSingleton<IPricingStrategy, HourlyActualStrategy>();
+        services.AddSingleton<IPricingStrategy, FixedStrategy>();
+        services.AddSingleton<IPricingStrategy, HolidayPremiumStrategy>();
+        services.AddSingleton<IBillingEngine, BillingEngine>();
+        services.AddScoped<IBillingFormatService, BillingFormatService>();
+        services.AddScoped<INumberSeriesService, NumberSeriesService>();
+        services.AddScoped<IArrangementService, ArrangementService>();
+        services.AddScoped<IBillingRunService, BillingRunService>();
+        services.AddScoped<IInvoiceAttachmentService, InvoiceAttachmentService>();
+        services.AddScoped<IBillingDocumentService, BillingDocumentService>();
+        services.AddScoped<IBillingAdjustmentService, BillingAdjustmentService>();
         services.AddScoped<IInvoiceService, InvoiceService>();
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IMemoService, MemoService>();
@@ -50,6 +69,9 @@ public static class DependencyInjection
         services.AddScoped<INoticeService, NoticeService>();
         services.AddScoped<IRatingService, RatingService>();
         services.AddScoped<IManpowerService, ManpowerService>();
+        // Live attendance: HRIS's punches and planned manning (see HrisLiveConsumer), and the dashboards built on them.
+        services.AddScoped<IHrisLiveService, HrisLiveService>();
+        services.AddScoped<ILiveDashboardService, LiveDashboardService>();
         return services;
     }
 }

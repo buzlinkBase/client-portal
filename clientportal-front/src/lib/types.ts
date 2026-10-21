@@ -107,6 +107,13 @@ export interface DtrRow {
   status: DtrStatus;
   anomalies: DtrAnomaly[];
   flags: DtrFlag[];
+  /** Regular, RestDay, Legal, Special, DoubleLegal, RestLegal, RestSpecial or RestDoubleLegal. */
+  dayType: string;
+  absent: boolean;
+  leaveHours: number;
+  leaveType: string | null;
+  deploymentRole: string | null;
+  eventTag: string | null;
 }
 
 export interface DtrPage {
@@ -202,6 +209,19 @@ export interface InvoiceDetail {
   lines: InvoiceLine[];
   payments: PaymentSummary[];
   memos: { id: string; kind: "Credit" | "Debit"; number: string; memoDate: string; total: number; reason: string }[];
+  /** Set for invoices billed with a billing format: they have a full billing packet (PDF) and may carry attachments. */
+  referenceNo: string | null;
+  arrangementId: string | null;
+  attachments: number;
+}
+
+export interface InvoiceAttachment {
+  id: string;
+  category: string;
+  title: string;
+  fileName: string;
+  contentType: string;
+  uploadedAt: string;
 }
 
 export interface InvoicePage {
@@ -282,6 +302,24 @@ export interface DisputeSummary {
   createdAt: string;
   resolvedAt: string | null;
   outcome: string | null;
+  /** When the agency's answer is due; null for older disputes. */
+  dueBy: string | null;
+  resolution: DisputeResolution | null;
+  timeLogLabel: string | null;
+}
+
+export type DisputeResolution = "Declined" | "NoChange" | "CreditMemo" | "DebitMemo" | "NextCycleAdjustment" | "VoidAndRebill";
+
+/** A time log an invoice was billed from, for disputing one guard on one day. */
+export interface InvoiceTimeLog {
+  recordId: string;
+  date: string;
+  guard: string;
+  shift: string;
+  site: string;
+  regular: number;
+  overtime: number;
+  lateMinutes: number;
 }
 
 export interface DisputeDetail {
@@ -306,6 +344,119 @@ export interface Statement {
   openingBalance: number;
   lines: StatementLine[];
   closingBalance: number;
+}
+
+// ---- live attendance ----
+
+export type ShiftPhase = "Upcoming" | "InProgress" | "Ended";
+export type GuardLiveStatus = "OnDuty" | "Late" | "Undertime" | "OffDuty";
+
+export interface LiveTiles {
+  required: number;
+  present: number;
+  onDuty: number;
+  late: number;
+  undertime: number;
+  notYetIn: number;
+  absent: number;
+  short: number;
+  /** Share of the people needed on started shifts who clocked in (0–1); null before any shift starts. */
+  fillRate: number | null;
+}
+
+export interface LiveGuard {
+  guardId: string;
+  guardName: string;
+  role: string | null;
+  status: GuardLiveStatus;
+  in: string;
+  out: string | null;
+  lateMinutes: number;
+  undertimeMinutes: number;
+}
+
+export interface LiveShift {
+  shiftId: string;
+  siteId: string;
+  siteName: string;
+  postId: string;
+  postName: string;
+  position: string | null;
+  shiftName: string;
+  workDate: string;
+  start: string | null;
+  end: string | null;
+  phase: ShiftPhase;
+  required: number;
+  present: number;
+  onDuty: number;
+  late: number;
+  undertime: number;
+  notYetIn: number;
+  absent: number;
+  short: number;
+  guards: LiveGuard[];
+}
+
+export interface LiveSiteShift {
+  siteId: string;
+  siteName: string;
+  shiftName: string;
+  required: number;
+  present: number;
+  onDuty: number;
+  short: number;
+}
+
+export interface LiveMissing {
+  guardId: string;
+  guardName: string;
+  postId: string;
+  postName: string;
+  siteName: string;
+  role: string;
+  absent: boolean;
+}
+
+export interface LivePunch {
+  id: string;
+  at: string;
+  guardName: string;
+  siteName: string;
+  postName: string | null;
+  source: string;
+  device: string | null;
+}
+
+export interface LiveToday {
+  clientId: string;
+  date: string;
+  asOf: string;
+  hasPlan: boolean;
+  tiles: LiveTiles;
+  bySiteShift: LiveSiteShift[];
+  shifts: LiveShift[];
+  missing: LiveMissing[];
+  log: LivePunch[];
+}
+
+export interface TrendPoint {
+  date: string;
+  required: number;
+  present: number;
+  absent: number;
+  late: number;
+  undertimeHours: number;
+  overtimeHours: number;
+  attendanceRate: number | null;
+  /** From verified time logs; otherwise counted from live punches (no lates, absences or hours yet). */
+  fromTimeLogs: boolean;
+}
+
+export interface LiveTrends {
+  clientId: string;
+  days: number;
+  points: TrendPoint[];
 }
 
 export interface ClientBalance {

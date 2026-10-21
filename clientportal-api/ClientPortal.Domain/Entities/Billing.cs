@@ -155,6 +155,22 @@ public class Invoice : BaseEntity
     public Guid? SupersedesInvoiceId { get; set; }
     public string? VoidReason { get; set; }
 
+    /// <summary>Set for invoices made by a billing run from an arrangement and its billing format.</summary>
+    public Guid? BillingRunId { get; set; }
+
+    public Guid? ArrangementId { get; set; }
+
+    /// <summary>The run's cycle reference, shared by every invoice of the run.</summary>
+    public string? ReferenceNo { get; set; }
+
+    public int? FormatVersion { get; set; }
+
+    /// <summary>JSON copy of the format and arrangement settings the invoice was priced with, so later edits never change it.</summary>
+    public string? FormatSnapshot { get; set; }
+
+    /// <summary>JSON of the pricing input and result (groups, computation lines, fees, taxes), for the statement of account and its recalculation.</summary>
+    public string? Computation { get; set; }
+
     public string CreatedBy { get; set; } = string.Empty;
     public Guid? CreatedByUserId { get; set; }
     public string? SubmittedBy { get; set; }
@@ -177,6 +193,12 @@ public enum InvoiceLineKind
     Holiday = 3,
     Deduction = 4,
     Adjustment = 5,
+
+    /// <summary>The agency fee of a format-priced invoice (lines then add up to the amount before VAT).</summary>
+    AgencyFee = 6,
+
+    /// <summary>A contract amount (headcount x rate per cutoff) or another flat amount of a format-priced invoice.</summary>
+    Contract = 7,
 }
 
 public class InvoiceLine : BaseEntity
@@ -187,6 +209,10 @@ public class InvoiceLine : BaseEntity
     public string Description { get; set; } = string.Empty;
     public Guid? SiteId { get; set; }
     public string? ShiftName { get; set; }
+
+    /// <summary>For format-priced invoices: the arrangement group (billing-summary line) the line belongs to.</summary>
+    public string? GroupKey { get; set; }
+
     public decimal Quantity { get; set; }
     public decimal UnitRate { get; set; }
     public decimal Amount { get; set; }
@@ -340,11 +366,43 @@ public enum DisputeStatus
 }
 
 /// <summary>A client's objection to part of an invoice. While one is open, the disputed amount is held back from payment reminders.</summary>
+/// <summary>What the agency did about a dispute.</summary>
+public enum DisputeResolution
+{
+    Declined = 0,
+
+    /// <summary>Accepted, but nothing to change in money (explained, or already corrected).</summary>
+    NoChange = 1,
+
+    CreditMemo = 2,
+    DebitMemo = 3,
+
+    /// <summary>The correction is billed (or credited) in the client's next billing cycle.</summary>
+    NextCycleAdjustment = 4,
+
+    /// <summary>The invoice is voided, to be prepared again (the new one records that it replaces it).</summary>
+    VoidAndRebill = 5,
+}
+
 public class Dispute : BaseEntity
 {
     public Guid ClientId { get; set; }
     public Guid InvoiceId { get; set; }
     public Guid? InvoiceLineId { get; set; }
+
+    /// <summary>A disputed time log (one guard on one day), when the dispute is about attendance.</summary>
+    public Guid? DtrRecordId { get; set; }
+
+    /// <summary>The disputed time log as the client saw it ("Juan Dela Cruz, Oct 1, Day shift"), kept for the record.</summary>
+    public string? TimeLogLabel { get; set; }
+
+    /// <summary>The agency's answer is due by this day (response time from the date it was raised).</summary>
+    public DateOnly DueBy { get; set; }
+
+    public DisputeResolution? Resolution { get; set; }
+
+    /// <summary>The next-cycle adjustment the resolution created.</summary>
+    public Guid? AdjustmentId { get; set; }
     public decimal DisputedAmount { get; set; }
     public string Reason { get; set; } = string.Empty;
     public DisputeStatus Status { get; set; }

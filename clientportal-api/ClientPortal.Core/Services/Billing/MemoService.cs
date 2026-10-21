@@ -1,5 +1,7 @@
 using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Models;
+using ClientPortal.Core.Services.Billing.Formats;
+using ClientPortal.Core.Services.Billing.Pricing;
 using ClientPortal.Core.Services.Dtr;
 using ClientPortal.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -12,15 +14,18 @@ public interface IMemoService
     Task<MemoDto> CreateAsync(Actor actor, CreateMemoRequest request, CancellationToken ct = default);
 
     /// <summary>Used by dispute resolution, which has already checked the caller. Adds to the current unit of work; the caller saves.</summary>
-    Task<Memo> AddCreditForDisputeAsync(Actor actor, Invoice invoice, decimal subtotal, string reason, Guid disputeId, CancellationToken ct = default);
+    Task<Memo> AddForDisputeAsync(Actor actor, Invoice invoice, MemoKind kind, decimal amount, string reason, Guid disputeId, CancellationToken ct = default);
 }
 
 /// <summary>
 /// Credit and debit memos change what a client owes on an issued invoice without touching the locked invoice itself. They are numbered from their
-/// own strict sequences (CM and DM) and are never edited or deleted.
+/// own strict sequences (CM and DM) and are never edited or deleted. On an invoice priced with a billing format the amount entered is the
+/// personnel amount: the agency fee and VAT on it follow the invoice's own format (VAT on the fee only, for most security billings).
 /// </summary>
-public sealed class MemoService(IPortalDb db, IActivityRecorder activity, TimeProvider clock) : IMemoService
+public sealed class MemoService(IPortalDb db, IActivityRecorder activity, TimeProvider clock, IBillingEngine? engine = null) : IMemoService
 {
+    private readonly IBillingEngine _engine = engine ?? BillingEngine.Default;
+
     public async Task<IReadOnlyList<MemoDto>> ListAsync(Actor actor, Guid? clientId, Guid? invoiceId, CancellationToken ct = default)
     {
         BillingGuard.RequireAgency(actor, AgencyPermissions.BillingView);
@@ -55,8 +60,8 @@ public sealed class MemoService(IPortalDb db, IActivityRecorder activity, TimePr
         }
     }
 
-    public async Task<Memo> AddCreditForDisputeAsync(Actor actor, Invoice invoice, decimal subtotal, string reason, Guid disputeId, CancellationToken ct = default) =>
-        await AddAsync(actor, invoice, MemoKind.Credit, subtotal, reason, disputeId, ct);
+    public async Task<Memo> AddForDisputeAsync(Actor actor, Invoice invoice, MemoKind kind, decimal amount, string reason, Guid disputeId, CancellationToken ct = default) =>
+        await AddAsync(actor, invoice, kind, amount, reason, disputeId, ct);
 
     public static async Task<IReadOnlyList<MemoDto>> ForInvoiceAsync(IPortalDb db, Guid invoiceId, CancellationToken ct) =>
         (await db.Memos.Where(m => m.InvoiceId == invoiceId).OrderBy(m => m.MemoDate).ThenBy(m => m.CreatedAt).ToListAsync(ct)).Select(Map).ToList();
@@ -68,9 +73,25 @@ public sealed class MemoService(IPortalDb db, IActivityRecorder activity, TimePr
         if (subtotal <= 0)
             throw new PortalException("The memo amount must be more than zero.");
 
-        var profile = await db.BillingProfiles.FirstOrDefaultAsync(p => p.ClientId == invoice.ClientId, ct);
-        var vat = BillingCalculator.Money(subtotal * (profile?.VatRate ?? 0));
-        var total = BillingCalculator.Money(subtotal) + vat;
+        decimal vat;
+        decimal total;
+        if (InvoiceComputation.FromJson(invoice.Computation) is { } computation)
+        {
+            // The amount is for personnel; the fee and taxes follow the invoice's own format.
+            var priced = _engine.Price(computation.Input with
+            {
+                Groups = [new PricingGroupInput("memo", "Memo", 0, new RateInput(RateBasis.Hourly, 0), FixedAmount: subtotal)],
+            });
+            subtotal = priced.Gross - priced.Vat;
+            vat = priced.Vat;
+            total = priced.Gross;
+        }
+        else
+        {
+            var profile = await db.BillingProfiles.FirstOrDefaultAsync(p => p.ClientId == invoice.ClientId, ct);
+            vat = BillingCalculator.Money(subtotal * (profile?.VatRate ?? 0));
+            total = BillingCalculator.Money(subtotal) + vat;
+        }
         if (kind == MemoKind.Credit && total > InvoiceMapper.Balance(invoice))
             throw new PortalException($"A credit cannot be more than what the client still owes ({InvoiceMapper.Balance(invoice):N2}).", 409);
 

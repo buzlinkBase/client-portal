@@ -40,6 +40,14 @@ public interface IPortalDb
     DbSet<DisputeComment> DisputeComments { get; }
     DbSet<Memo> Memos { get; }
     DbSet<Withholding2307> Withholding2307s { get; }
+    DbSet<BillingFormat> BillingFormats { get; }
+    DbSet<NumberSeries> NumberSeries { get; }
+    DbSet<BillingArrangement> Arrangements { get; }
+    DbSet<ArrangementGroup> ArrangementGroups { get; }
+    DbSet<ArrangementRate> ArrangementRates { get; }
+    DbSet<BillingRun> BillingRuns { get; }
+    DbSet<InvoiceAttachment> InvoiceAttachments { get; }
+    DbSet<BillingAdjustment> BillingAdjustments { get; }
     DbSet<GuardDocument> GuardDocuments { get; }
     DbSet<Notice> Notices { get; }
     DbSet<Rating> Ratings { get; }
@@ -49,6 +57,8 @@ public interface IPortalDb
     DbSet<ExpiryAlertLog> ExpiryAlertLogs { get; }
     DbSet<PortalNotification> Notifications { get; }
     DbSet<PortalNotificationRead> NotificationReads { get; }
+    DbSet<LivePunch> LivePunches { get; }
+    DbSet<PostAssignment> PostAssignments { get; }
 
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 
@@ -182,6 +192,9 @@ public class PortalSettings
 
     public string InvoicePrefix { get; set; } = "INV";
 
+    /// <summary>Days the agency has to answer a billing dispute; past it the dispute shows as overdue.</summary>
+    public int DisputeResponseDays { get; set; } = 7;
+
     /// <summary>Sign-in, invite and password-reset attempts allowed per client address per minute.</summary>
     public int AuthRateLimitPerMinute { get; set; } = 10;
 
@@ -193,6 +206,15 @@ public class PortalSettings
 
     /// <summary>Turn off the daily reminder and alert worker, for example on a second API server or in tests.</summary>
     public bool RunBackgroundJobs { get; set; } = true;
+
+    /// <summary>Minutes after a shift starts before a missing guard counts as late rather than "not yet in".</summary>
+    public int LateGraceMinutes { get; set; } = 15;
+
+    /// <summary>Minutes after a shift starts with no punch before an expected guard counts as absent.</summary>
+    public int AbsentAfterMinutes { get; set; } = 120;
+
+    /// <summary>Minutes after a shift starts with fewer people than required before the "post not covered" alert goes out.</summary>
+    public int UncoveredAlertMinutes { get; set; } = 30;
 
     /// <summary>Addresses of reverse proxies whose X-Forwarded-For header is trusted (so rate limits see the real client address).</summary>
     public string[] TrustedProxies { get; set; } = [];

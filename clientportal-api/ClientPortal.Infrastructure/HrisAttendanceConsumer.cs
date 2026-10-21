@@ -23,7 +23,7 @@ public sealed class HrisAttendanceConsumer(IHrisAttendanceService attendance, Ti
             m.TenantId,
             m.Clients.Select(c => new ClientIngest(c.ExternalId, c.Code, c.Name)).ToList(),
             m.Sites.Select(s => new SiteIngest(s.ExternalId, s.ClientExternalId, s.Code, s.Name)).ToList(),
-            m.Posts.Select(p => new PostIngest(p.ExternalId, p.SiteExternalId, p.Code, p.Name)).ToList(),
+            m.Posts.Select(p => new PostIngest(p.ExternalId, p.SiteExternalId, p.Code, p.Name, p.Position)).ToList(),
             m.Guards.Select(g => new GuardIngest(g.ExternalId, g.ClientExternalId, g.Code, g.FullName)).ToList(),
             m.Schedules.Select(s => new ScheduleIngest(s.PostExternalId, s.WorkDate, s.ShiftName, s.RequiredHeadcount)).ToList(),
             m.Records.Select(ToIngest).ToList()), context.CancellationToken);
@@ -56,7 +56,9 @@ public sealed class HrisAttendanceConsumer(IHrisAttendanceService attendance, Ti
     private static DtrIngest ToIngest(PortalDtrRow r) => new(
         r.ExternalId, r.ClientExternalId, r.SiteExternalId, r.PostExternalId, r.GuardExternalId, r.WorkDate, r.ShiftName, r.TimeIn, r.TimeOut,
         r.BreakMinutes, r.LateMinutes, r.UndertimeMinutes, r.RegularHours, r.OvertimeHours, r.NightDiffHours, r.HolidayHours, r.OvertimeApproved,
-        (r.Punches ?? []).Select(p => new PunchIngest(p.At, p.Kind)).ToList());
+        (r.Punches ?? []).Select(p => new PunchIngest(p.At, p.Kind)).ToList(),
+        r.DayType, r.RestDayHours, r.LegalHolidayHours, r.SpecialHolidayHours, r.HolidayOvertimeHours, r.Absent, r.LeaveHours, r.LeaveType, r.LeavePaid,
+        r.ScheduledStart, r.ScheduledEnd, r.ShiftKind, r.DeploymentRole, r.EventTag);
 }
 
 public sealed class HrisAttendanceConsumerDefinition : ConsumerDefinition<HrisAttendanceConsumer>

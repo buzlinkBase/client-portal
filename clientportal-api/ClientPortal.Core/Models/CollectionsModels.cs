@@ -24,16 +24,36 @@ public sealed record BillingSummaryRow(Guid ClientId, string ClientName, string 
 
 public sealed record Missing2307Row(Guid InvoiceId, string Number, Guid ClientId, string ClientName, DateOnly InvoiceDate, decimal Expected, decimal Received);
 
-public sealed record CreateDisputeRequest(Guid InvoiceId, Guid? InvoiceLineId, decimal Amount, string Reason);
+/// <summary><see cref="DtrRecordId"/> names one disputed time log of the invoice (a guard on a day).</summary>
+public sealed record CreateDisputeRequest(Guid InvoiceId, Guid? InvoiceLineId, decimal Amount, string Reason, Guid? DtrRecordId = null);
 public sealed record CommentRequest(string Body);
-public sealed record ResolveDisputeRequest(bool Accept, string Outcome, decimal? CreditSubtotal);
+
+/// <summary>
+/// How a dispute is closed. Without <see cref="Resolution"/> the older form applies (accept with an optional credit, or decline).
+/// <see cref="Amount"/> is the memo amount before VAT, or the personnel amount for invoices priced with a billing format; for a next-cycle
+/// adjustment it is signed (negative credits the client). <see cref="ArrangementId"/> picks the arrangement whose next invoice takes it.
+/// </summary>
+public sealed record ResolveDisputeRequest(
+    bool Accept, string Outcome, decimal? CreditSubtotal, DisputeResolution? Resolution = null, decimal? Amount = null, Guid? ArrangementId = null);
 
 public sealed record DisputeSummaryDto(
     Guid Id, Guid InvoiceId, string InvoiceNumber, Guid ClientId, string ClientName, DisputeStatus Status, decimal DisputedAmount, string Reason, string RaisedBy,
-    DateTime CreatedAt, DateTime? ResolvedAt, string? Outcome);
+    DateTime CreatedAt, DateTime? ResolvedAt, string? Outcome, DateOnly? DueBy = null, bool Overdue = false, int AgeDays = 0,
+    DisputeResolution? Resolution = null, string? TimeLogLabel = null);
 
 public sealed record DisputeCommentDto(Guid Id, string Author, bool FromAgency, string Body, DateTime At);
-public sealed record DisputeDetailDto(DisputeSummaryDto Summary, string? LineDescription, string? ResolvedBy, Guid? MemoId, IReadOnlyList<DisputeCommentDto> Comments);
+public sealed record DisputeDetailDto(
+    DisputeSummaryDto Summary, string? LineDescription, string? ResolvedBy, Guid? MemoId, IReadOnlyList<DisputeCommentDto> Comments, Guid? AdjustmentId = null);
+
+/// <summary>A time log of an invoice as it was billed, for raising a dispute about one guard on one day.</summary>
+public sealed record InvoiceTimeLogDto(Guid RecordId, DateOnly Date, string Guard, string Shift, string Site, decimal Regular, decimal Overtime, int LateMinutes);
+
+/// <summary>A correction for the client's next billing cycle: a personnel amount, negative to credit.</summary>
+public sealed record CreateBillingAdjustmentRequest(Guid ClientId, Guid? ArrangementId, decimal Amount, string Description, string Reason);
+
+public sealed record BillingAdjustmentDto(
+    Guid Id, Guid ClientId, Guid? ArrangementId, string? ArrangementName, decimal Amount, string Description, string Reason, Guid? DisputeId,
+    Guid? SourceInvoiceId, AdjustmentStatus Status, Guid? AppliedInvoiceId, string? AppliedInvoiceNumber, DateTime? AppliedAt, string CreatedBy, DateTime CreatedAt);
 
 public sealed record CreateMemoRequest(Guid InvoiceId, MemoKind Kind, decimal Subtotal, string Reason);
 public sealed record MemoDto(Guid Id, Guid InvoiceId, MemoKind Kind, string Number, DateOnly MemoDate, decimal Subtotal, decimal VatAmount, decimal Total, string Reason, string CreatedBy);

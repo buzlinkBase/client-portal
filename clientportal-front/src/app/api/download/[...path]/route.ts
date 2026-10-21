@@ -5,7 +5,8 @@ import { withSession } from "@/server/with-session";
 
 // Only these file-returning endpoints may be fetched through this route; everything else goes through the JSON proxy.
 const ALLOWED = [
-  /^invoices\/[0-9a-f-]{36}\/(file|dtr-summary\.csv|print)$/i,
+  /^invoices\/[0-9a-f-]{36}\/(file|dtr-summary\.csv|print|packet\.pdf)$/i,
+  /^invoices\/attachments\/[0-9a-f-]{36}\/file$/i,
   /^payments\/[0-9a-f-]{36}\/proof$/i,
   /^statements\/print$/,
   /^vault\/documents\/[0-9a-f-]{36}\/file$/i,
@@ -62,7 +63,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           ...(disposition ? { "Content-Disposition": disposition } : {}),
           // A downloaded file must never be interpreted by the browser as something else.
           "X-Content-Type-Options": "nosniff",
-          "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
+          // Browsers refuse to show a PDF under a sandbox policy, and their PDF viewer isolates it anyway.
+          "Content-Security-Policy":
+            type === "application/pdf"
+              ? "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+              : "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
         },
       }),
   );

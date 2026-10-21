@@ -27,6 +27,29 @@ const STATUS_LABEL = { Pending: "Not yet verified", Verified: "Verified", Signed
 const time = (value: string | null) => (value ? dayjs(value).format("HH:mm") : "—");
 const hours = (n: number) => (n ? n.toFixed(2) : "—");
 
+const DAY_TYPE_LABEL: Record<string, string> = {
+  RestDay: "Rest day",
+  Legal: "Legal holiday",
+  Special: "Special holiday",
+  DoubleLegal: "Double holiday",
+  RestLegal: "Rest day + legal holiday",
+  RestSpecial: "Rest day + special holiday",
+  RestDoubleLegal: "Rest day + double holiday",
+};
+
+type DayTag = { label: string; color: string; title?: string };
+
+/** Why a day is special: its day type, an absence or leave, and a reliever or augmentation deployment. Ordinary days have none. */
+function dayTags(r: DtrRow): DayTag[] {
+  const tags: DayTag[] = [];
+  if (r.absent) tags.push({ label: "Absent", color: "red" });
+  if (r.leaveHours > 0) tags.push({ label: r.leaveType ?? "Leave", color: "gold", title: `${r.leaveHours.toFixed(2)} hrs` });
+  const dayType = DAY_TYPE_LABEL[r.dayType];
+  if (dayType) tags.push({ label: dayType, color: r.dayType === "RestDay" ? "default" : "magenta" });
+  if (r.deploymentRole && r.deploymentRole !== "Regular") tags.push({ label: r.deploymentRole, color: "cyan", title: r.eventTag ?? undefined });
+  return tags;
+}
+
 export function TimeLogsView({ me }: { me: SessionUser }) {
   const { message, modal } = App.useApp();
   const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs().subtract(6, "day"), dayjs()]);
@@ -182,7 +205,19 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
             { title: "Date", dataIndex: "workDate" },
             { title: "Site / post", render: (_, r) => <div><div>{r.siteName}</div><div className="text-xs text-gray-500">{r.postName}</div></div> },
             { title: "Guard", dataIndex: "guardName" },
-            { title: "Shift", dataIndex: "shiftName" },
+            {
+              title: "Shift",
+              render: (_, r) => (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span>{r.shiftName}</span>
+                  {dayTags(r).map((t) => (
+                    <Tag key={t.label} color={t.color} title={t.title}>
+                      {t.label}
+                    </Tag>
+                  ))}
+                </div>
+              ),
+            },
             { title: "In", render: (_, r) => time(r.timeIn) },
             { title: "Out", render: (_, r) => time(r.timeOut) },
             { title: "Late", render: (_, r) => (r.lateMinutes ? `${r.lateMinutes}m` : "—") },

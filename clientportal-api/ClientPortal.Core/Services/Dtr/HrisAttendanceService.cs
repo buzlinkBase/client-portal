@@ -60,7 +60,10 @@ public sealed class HrisAttendanceService(IPortalDb db, IIngestionService ingest
         return result with { Errors = result.Errors.Take(MaxErrors).ToList() };
     }
 
-    private async Task<IngestContext> ContextAsync(Guid agencyId, CancellationToken ct)
+    private Task<IngestContext> ContextAsync(Guid agencyId, CancellationToken ct) => SourceContextAsync(db, agencyId, clock, ct);
+
+    /// <summary>The ingest context HRIS writes under, creating its key-less source the first time. Shared with the live feed.</summary>
+    public static async Task<IngestContext> SourceContextAsync(IPortalDb db, Guid agencyId, TimeProvider clock, CancellationToken ct)
     {
         var source = await db.IntegrationSources.FirstOrDefaultAsync(s => s.AgencyId == agencyId && s.Name == SourceName, ct);
         if (source is null)

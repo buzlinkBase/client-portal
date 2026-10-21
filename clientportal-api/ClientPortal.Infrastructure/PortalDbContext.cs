@@ -45,6 +45,14 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
     public DbSet<DisputeComment> DisputeComments => Set<DisputeComment>();
     public DbSet<Memo> Memos => Set<Memo>();
     public DbSet<Withholding2307> Withholding2307s => Set<Withholding2307>();
+    public DbSet<BillingFormat> BillingFormats => Set<BillingFormat>();
+    public DbSet<NumberSeries> NumberSeries => Set<NumberSeries>();
+    public DbSet<BillingArrangement> Arrangements => Set<BillingArrangement>();
+    public DbSet<ArrangementGroup> ArrangementGroups => Set<ArrangementGroup>();
+    public DbSet<ArrangementRate> ArrangementRates => Set<ArrangementRate>();
+    public DbSet<BillingRun> BillingRuns => Set<BillingRun>();
+    public DbSet<InvoiceAttachment> InvoiceAttachments => Set<InvoiceAttachment>();
+    public DbSet<BillingAdjustment> BillingAdjustments => Set<BillingAdjustment>();
 
     public DbSet<GuardDocument> GuardDocuments => Set<GuardDocument>();
     public DbSet<Notice> Notices => Set<Notice>();
@@ -52,6 +60,8 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
     public DbSet<ManpowerRequest> ManpowerRequests => Set<ManpowerRequest>();
 
     public DbSet<AgencySetting> AgencySettings => Set<AgencySetting>();
+    public DbSet<LivePunch> LivePunches => Set<LivePunch>();
+    public DbSet<PostAssignment> PostAssignments => Set<PostAssignment>();
     public DbSet<AgencyBranding> AgencyBrandings => Set<AgencyBranding>();
     public DbSet<ExpiryAlertLog> ExpiryAlertLogs => Set<ExpiryAlertLog>();
 
@@ -78,6 +88,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.HasIndex(x => new { x.AgencyId, x.ExternalId });
             e.Property(x => x.Code).HasMaxLength(40);
             e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Position).HasMaxLength(100);
             e.Property(x => x.ExternalId).HasMaxLength(100);
         });
 
@@ -100,6 +111,28 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.Property(x => x.Source).HasMaxLength(100);
         });
 
+        b.Entity<LivePunch>(e =>
+        {
+            e.ToTable("LivePunches");
+            e.HasIndex(x => new { x.AgencyId, x.SourceName, x.ExternalId }).IsUnique();
+            e.HasIndex(x => new { x.ClientId, x.At });
+            e.HasIndex(x => new { x.SiteId, x.At });
+            e.Property(x => x.Source).HasMaxLength(20);
+            e.Property(x => x.Device).HasMaxLength(100);
+            e.Property(x => x.SourceName).HasMaxLength(100);
+            e.Property(x => x.ExternalId).HasMaxLength(100);
+        });
+
+        b.Entity<PostAssignment>(e =>
+        {
+            e.ToTable("PostAssignments");
+            e.HasIndex(x => new { x.PostId, x.From });
+            e.HasIndex(x => new { x.ClientId, x.From });
+            e.Property(x => x.Role).HasMaxLength(30);
+            e.Property(x => x.EventTag).HasMaxLength(200);
+            e.Property(x => x.SourceName).HasMaxLength(100);
+        });
+
         b.Entity<DtrRecord>(e =>
         {
             e.ToTable("DtrRecords");
@@ -109,10 +142,22 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.Property(x => x.ShiftName).HasMaxLength(60);
             e.Property(x => x.Source).HasMaxLength(100);
             e.Property(x => x.ExternalId).HasMaxLength(100);
-            e.Property(x => x.RegularHours).HasPrecision(8, 2);
-            e.Property(x => x.OvertimeHours).HasPrecision(8, 2);
-            e.Property(x => x.NightDiffHours).HasPrecision(8, 2);
-            e.Property(x => x.HolidayHours).HasPrecision(8, 2);
+            // Four decimals: hours come from whole minutes (14,089 min = 234.8167 h), and billing must reproduce them to the centavo.
+            e.Property(x => x.RegularHours).HasPrecision(10, 4);
+            e.Property(x => x.OvertimeHours).HasPrecision(10, 4);
+            e.Property(x => x.NightDiffHours).HasPrecision(10, 4);
+            e.Property(x => x.HolidayHours).HasPrecision(10, 4);
+            e.Property(x => x.RestDayHours).HasPrecision(10, 4);
+            e.Property(x => x.LegalHolidayHours).HasPrecision(10, 4);
+            e.Property(x => x.SpecialHolidayHours).HasPrecision(10, 4);
+            e.Property(x => x.HolidayOvertimeHours).HasPrecision(10, 4);
+            e.Property(x => x.LeaveHours).HasPrecision(10, 4);
+            e.Property(x => x.DayType).HasMaxLength(30).HasDefaultValue(DtrDayTypes.Regular);
+            e.Property(x => x.ShiftKind).HasMaxLength(10);
+            e.Property(x => x.LeaveType).HasMaxLength(100);
+            e.Property(x => x.DeploymentRole).HasMaxLength(30);
+            e.Property(x => x.EventTag).HasMaxLength(200);
+            e.Ignore(x => x.IsDayOff);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.HasMany(x => x.Punches).WithOne().HasForeignKey(p => p.DtrRecordId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(x => x.Anomalies).WithOne().HasForeignKey(p => p.DtrRecordId).OnDelete(DeleteBehavior.Cascade);
@@ -306,6 +351,11 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.Property(x => x.ApprovedBy).HasMaxLength(200);
             e.Property(x => x.IssuedBy).HasMaxLength(200);
             e.Property(x => x.VoidedBy).HasMaxLength(200);
+            e.HasIndex(x => x.BillingRunId);
+            e.HasIndex(x => new { x.ArrangementId, x.PeriodFrom });
+            e.Property(x => x.ReferenceNo).HasMaxLength(60);
+            e.Property(x => x.FormatSnapshot).HasColumnType("longtext");
+            e.Property(x => x.Computation).HasColumnType("longtext");
             e.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.InvoiceId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -316,6 +366,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.Property(x => x.Description).HasMaxLength(300);
             e.Property(x => x.ShiftName).HasMaxLength(60);
             e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.GroupKey).HasMaxLength(60);
             e.Property(x => x.Quantity).HasPrecision(12, 2);
             e.Property(x => x.UnitRate).HasPrecision(14, 4);
             e.Property(x => x.Amount).HasPrecision(16, 2);
@@ -400,6 +451,7 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.ToTable("AgencySettings");
             e.HasIndex(x => x.AgencyId).IsUnique();
             e.Property(x => x.VaultAlertEmails).HasMaxLength(1000);
+            e.Property(x => x.CoverageAlertEmails).HasMaxLength(1000);
         });
 
         b.Entity<AgencyBranding>(e =>
@@ -478,6 +530,9 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.Property(x => x.Outcome).HasMaxLength(2000);
             e.Property(x => x.RaisedBy).HasMaxLength(200);
             e.Property(x => x.ResolvedBy).HasMaxLength(200);
+            e.Property(x => x.TimeLogLabel).HasMaxLength(300);
+            e.Property(x => x.Resolution).HasConversion<string>().HasMaxLength(30);
+            e.HasIndex(x => x.DtrRecordId);
         });
 
         b.Entity<DisputeComment>(e =>
@@ -502,6 +557,8 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.Property(x => x.CreatedBy).HasMaxLength(200);
         });
 
+        ConfigureBillingFormats(b);
+
         b.Entity<Withholding2307>(e =>
         {
             e.ToTable("Withholding2307s");
@@ -511,6 +568,117 @@ public class PortalDbContext(DbContextOptions<PortalDbContext> options) : DbCont
             e.Property(x => x.FileKey).HasMaxLength(300);
             e.Property(x => x.FileName).HasMaxLength(260);
             e.Property(x => x.FileContentType).HasMaxLength(100);
+            e.Property(x => x.UploadedBy).HasMaxLength(200);
+        });
+    }
+
+    private static void ConfigureBillingFormats(ModelBuilder b)
+    {
+        b.Entity<BillingFormat>(e =>
+        {
+            e.ToTable("BillingFormats");
+            e.HasIndex(x => new { x.AgencyId, x.Name }).IsUnique();
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.Property(x => x.Title).HasMaxLength(120);
+            e.Property(x => x.Method).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.AgencyFeeMode).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.VatBase).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.WithholdingBase).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Rounding).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.DaysPerMonth).HasPrecision(6, 2);
+            e.Property(x => x.HoursPerDay).HasPrecision(6, 2);
+            e.Property(x => x.RegularHoursPerDay).HasPrecision(6, 2);
+            e.Property(x => x.OvertimeMultiplier).HasPrecision(6, 4);
+            e.Property(x => x.HolidayMultiplier).HasPrecision(6, 4);
+            e.Property(x => x.NightDiffRate).HasPrecision(6, 4);
+            e.Property(x => x.AgencyFeeRate).HasPrecision(6, 4);
+            e.Property(x => x.VatRate).HasPrecision(6, 4);
+            e.Property(x => x.WithholdingRate).HasPrecision(6, 4);
+            e.Property(x => x.SectionsJson).HasColumnType("longtext");
+            e.Property(x => x.SignatoriesJson).HasColumnType("longtext");
+            e.Property(x => x.TerminologyJson).HasColumnType("longtext");
+            e.Property(x => x.PresetKey).HasMaxLength(60);
+            e.Property(x => x.UpdatedBy).HasMaxLength(200);
+            // One built-in format per preset per agency. Custom formats have no preset key, and MySQL lets any number of NULLs share a unique index.
+            e.HasIndex(x => new { x.AgencyId, x.PresetKey }).IsUnique();
+        });
+
+        b.Entity<NumberSeries>(e =>
+        {
+            e.ToTable("NumberSeries");
+            e.HasIndex(x => new { x.AgencyId, x.Name }).IsUnique();
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Purpose).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Mode).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Pattern).HasMaxLength(40);
+        });
+
+        b.Entity<BillingArrangement>(e =>
+        {
+            e.ToTable("BillingArrangements");
+            e.HasIndex(x => new { x.ClientId, x.Name }).IsUnique();
+            e.HasIndex(x => x.BillingFormatId);
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.ScopeLabel).HasMaxLength(100);
+            e.Property(x => x.DocumentTitle).HasMaxLength(120);
+            e.Property(x => x.SignatoryOverridesJson).HasColumnType("longtext");
+            e.HasMany(x => x.Groups).WithOne().HasForeignKey(g => g.ArrangementId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ArrangementGroup>(e =>
+        {
+            e.ToTable("ArrangementGroups");
+            e.HasIndex(x => new { x.ArrangementId, x.Code }).IsUnique();
+            e.Property(x => x.Code).HasMaxLength(20);
+            e.Property(x => x.Label).HasMaxLength(120);
+            e.Property(x => x.ShiftName).HasMaxLength(60);
+            e.HasMany(x => x.Rates).WithOne().HasForeignKey(r => r.GroupId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ArrangementRate>(e =>
+        {
+            e.ToTable("ArrangementRates");
+            e.HasIndex(x => new { x.GroupId, x.EffectiveFrom });
+            e.Property(x => x.Basis).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Headcount).HasPrecision(10, 2);
+            e.Property(x => x.Amount).HasPrecision(16, 4);
+            e.Property(x => x.AgencyFeeMonthly).HasPrecision(16, 4);
+            e.Property(x => x.DisplayRate).HasPrecision(16, 4);
+            e.Property(x => x.CreatedBy).HasMaxLength(200);
+        });
+
+        b.Entity<BillingRun>(e =>
+        {
+            e.ToTable("BillingRuns");
+            e.HasIndex(x => new { x.ClientId, x.PeriodFrom });
+            e.HasIndex(x => new { x.AgencyId, x.PeriodFrom, x.PeriodTo });
+            e.Property(x => x.ReferenceNo).HasMaxLength(60);
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.CreatedBy).HasMaxLength(200);
+        });
+
+        b.Entity<BillingAdjustment>(e =>
+        {
+            e.ToTable("BillingAdjustments");
+            e.HasIndex(x => new { x.ClientId, x.Status });
+            e.HasIndex(x => x.AppliedInvoiceId);
+            e.Property(x => x.Amount).HasPrecision(16, 2);
+            e.Property(x => x.Description).HasMaxLength(300);
+            e.Property(x => x.Reason).HasMaxLength(1000);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.CreatedBy).HasMaxLength(200);
+        });
+
+        b.Entity<InvoiceAttachment>(e =>
+        {
+            e.ToTable("InvoiceAttachments");
+            e.HasIndex(x => x.InvoiceId);
+            e.Property(x => x.Category).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.FileKey).HasMaxLength(300);
+            e.Property(x => x.FileName).HasMaxLength(260);
+            e.Property(x => x.ContentType).HasMaxLength(100);
             e.Property(x => x.UploadedBy).HasMaxLength(200);
         });
     }

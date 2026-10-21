@@ -63,6 +63,8 @@ public static class DependencyInjection
                 x.AddConsumer<ClientChangedConsumer>();
                 // Hears HRIS's attendance: posted DTR rows to add or replace, and rows it deleted or unposted. Answers each message.
                 x.AddConsumer<HrisAttendanceConsumer, HrisAttendanceConsumerDefinition>();
+                // Hears HRIS's live feed: punches as they are saved, and the manning planned for the coming week.
+                x.AddConsumer<HrisLiveConsumer, HrisLiveConsumerDefinition>();
                 // Hears Tenant Service's erasure of an agency's whole account (two platform operators approved it) and deletes the agency's data.
                 x.AddConsumer<HrisCompanyPurgeConsumer, HrisCompanyPurgeConsumerDefinition>();
                 // Hears Tenant Service's "what this person may do changed" and the portal's own live signals. Every instance must hear each one
@@ -98,6 +100,8 @@ public static class DependencyInjection
         }
         services.AddScoped<AgencyDataEraser>();
         services.AddSingleton<IFileStore>(_ => new LocalFileStore(config["Storage:Root"] ?? Path.Combine(AppContext.BaseDirectory, "App_Data", "files")));
+        // Billing packets (format-priced invoices) as PDF.
+        services.AddSingleton<ClientPortal.Core.Services.Billing.Documents.IPacketRenderer, QuestPdfPacketRenderer>();
         return services;
     }
 }

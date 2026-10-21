@@ -18,6 +18,8 @@ export interface LiveHandlers {
   onAccessChanged: () => void;
   /** A notification was added for the client. */
   onNotification: () => void;
+  /** New punches or planned manning arrived for the client: the live dashboard is out of date. */
+  onAttendance?: () => void;
 }
 
 const fetchTicket = () => request<TicketAnswer>("/api/live/ticket", { method: "POST" });
@@ -54,6 +56,7 @@ export function useLiveConnection(handlers: LiveHandlers) {
           .build();
         next.on("AccessChanged", () => latest.current.onAccessChanged());
         next.on("Notification", () => latest.current.onNotification());
+        next.on("AttendanceUpdated", () => latest.current.onAttendance?.());
         connection = next;
         await next.start();
       } catch {

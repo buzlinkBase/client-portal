@@ -19,6 +19,10 @@ public class Post : BaseEntity
     public Guid SiteId { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>The kind of personnel the post needs ("Regular guard", "Detachment commander"), as the source names it.</summary>
+    public string? Position { get; set; }
+
     public string? ExternalId { get; set; }
 }
 
@@ -40,6 +44,17 @@ public class ScheduledShift : BaseEntity
     public string ShiftName { get; set; } = string.Empty;
     public int RequiredHeadcount { get; set; }
     public string Source { get; set; } = string.Empty;
+
+    /// <summary>When the shift starts and ends (local time; a night shift ends the next day). Null when the source has no fixed hours.</summary>
+    public DateTime? StartAt { get; set; }
+
+    public DateTime? EndAt { get; set; }
+
+    /// <summary>Set from the planned manning (as opposed to a DTR batch's schedule); a newer plan replaces these rows.</summary>
+    public bool Planned { get; set; }
+
+    /// <summary>When the "post not covered" alert went out for this shift, so it goes out once.</summary>
+    public DateTime? AlertedAt { get; set; }
 }
 
 public enum DtrStatus
@@ -75,6 +90,42 @@ public class DtrRecord : BaseEntity
 
     public bool OvertimeApproved { get; set; }
 
+    /// <summary>Regular, RestDay, Legal, Special, DoubleLegal, RestLegal, RestSpecial or RestDoubleLegal (see <see cref="DtrDayTypes"/>).</summary>
+    public string DayType { get; set; } = DtrDayTypes.Regular;
+
+    /// <summary>The part of <see cref="RegularHours"/> worked on a rest day.</summary>
+    public decimal RestDayHours { get; set; }
+
+    /// <summary><see cref="HolidayHours"/> split by kind of holiday.</summary>
+    public decimal LegalHolidayHours { get; set; }
+
+    public decimal SpecialHolidayHours { get; set; }
+
+    /// <summary>The part of <see cref="OvertimeHours"/> worked on a holiday.</summary>
+    public decimal HolidayOvertimeHours { get; set; }
+
+    /// <summary>A day the person was due and did not come. Absent and leave days have no times and no hours worked.</summary>
+    public bool Absent { get; set; }
+
+    public decimal LeaveHours { get; set; }
+    public string? LeaveType { get; set; }
+    public bool LeavePaid { get; set; }
+
+    public DateTime? ScheduledStart { get; set; }
+    public DateTime? ScheduledEnd { get; set; }
+
+    /// <summary>Day or Night, as the source says; null when it doesn't (the shift name and time-in decide then).</summary>
+    public string? ShiftKind { get; set; }
+
+    /// <summary>Regular, Reliever or Augmentation, from the person's deployment in the source; null when the source has none.</summary>
+    public string? DeploymentRole { get; set; }
+
+    /// <summary>For augmentation: the event or requesting party the day was for.</summary>
+    public string? EventTag { get; set; }
+
+    /// <summary>A day with no work on it (absent, on leave, or a rest day off).</summary>
+    public bool IsDayOff => TimeIn is null && TimeOut is null;
+
     /// <summary>Which system pushed it, and its own id for the row; (AgencyId, Source, ExternalId) is unique so re-pushes are idempotent.</summary>
     public string Source { get; set; } = string.Empty;
 
@@ -83,6 +134,25 @@ public class DtrRecord : BaseEntity
     public Guid? PeriodId { get; set; }
     public List<DtrPunch> Punches { get; set; } = [];
     public List<DtrAnomaly> Anomalies { get; set; } = [];
+}
+
+/// <summary>The day types a time log can carry. Strings, not an enum, so other sources and industries can send their own.</summary>
+public static class DtrDayTypes
+{
+    public const string Regular = "Regular";
+    public const string RestDay = "RestDay";
+    public const string Legal = "Legal";
+    public const string Special = "Special";
+    public const string DoubleLegal = "DoubleLegal";
+    public const string RestLegal = "RestLegal";
+    public const string RestSpecial = "RestSpecial";
+    public const string RestDoubleLegal = "RestDoubleLegal";
+
+    public static bool IsRestDay(string? type) => type is RestDay or RestLegal or RestSpecial or RestDoubleLegal;
+
+    public static bool IsLegal(string? type) => type is Legal or DoubleLegal or RestLegal or RestDoubleLegal;
+
+    public static bool IsSpecial(string? type) => type is Special or RestSpecial;
 }
 
 /// <summary>The original clock timestamp the hours were computed from (audit backing for exports).</summary>

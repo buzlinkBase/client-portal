@@ -1,6 +1,8 @@
 using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Models;
 using ClientPortal.Core.Security;
+using ClientPortal.Core.Services.Billing.Formats;
+using ClientPortal.Core.Services.Billing.Pricing;
 using ClientPortal.Core.Services.Dtr;
 using ClientPortal.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +26,9 @@ public interface IInvoiceService
     Task<InvoiceDetailDto> IssueAsync(Actor actor, Guid id, CancellationToken ct = default);
     Task<InvoiceDetailDto> ResendAsync(Actor actor, Guid id, SendInvoiceRequest request, CancellationToken ct = default);
     Task<InvoiceDetailDto> VoidAsync(Actor actor, Guid id, string reason, CancellationToken ct = default);
+    Task<InvoiceDetailDto> SetNumberAsync(Actor actor, Guid id, string number, CancellationToken ct = default);
+    Task<InvoiceComputationDto> ComputationAsync(Actor actor, Guid id, CancellationToken ct = default);
+    Task<IReadOnlyList<InvoiceTimeLogDto>> TimeLogsAsync(Actor actor, Guid id, CancellationToken ct = default);
 
     // Shared by both audiences (each applies its own visibility rules)
     Task<(Stream Content, string FileName, string ContentType)> OpenFileAsync(Actor actor, Guid id, CancellationToken ct = default);
@@ -48,9 +53,11 @@ public sealed class InvoiceService(
     IActivityRecorder activity,
     IOptions<PortalSettings> options,
     TimeProvider clock,
-    INotificationService? notifications = null) : IInvoiceService
+    INotificationService? notifications = null,
+    IBillingEngine? engine = null) : IInvoiceService
 {
     private readonly PortalSettings _s = options.Value;
+    private readonly IBillingEngine _engine = engine ?? BillingEngine.Default;
 
     // ---- reading (agency) ----------------------------------------------------------------------------------------
 
@@ -251,6 +258,8 @@ public sealed class InvoiceService(
 
         db.InvoiceLines.Remove(line);
         invoice.Lines.Remove(line);
+        // A next-cycle adjustment billed here (its line carries the adjustment's id) waits for the next run again.
+        await InvoiceVoiding.ReleaseAdjustmentsAsync(db, invoice.Id, line.Id, Now(), ct);
         await RecalculateAsync(invoice, Now(), ct);
         await db.SaveChangesAsync(ct);
         return await DetailAsync(invoice, false, ct);
@@ -324,7 +333,7 @@ public sealed class InvoiceService(
         var profile = await db.BillingProfiles.FirstOrDefaultAsync(p => p.ClientId == invoice.ClientId, ct);
 
         if (invoice.Number is null)
-            invoice.Number = await InvoiceNumbering.NextAsync(db, invoice.AgencyId, _s.InvoicePrefix, LocalClock.Today(clock).Year, now, ct);
+            invoice.Number = await NextNumberAsync(invoice, now, ct);
 
         if (profile?.AttachDtrSummary ?? true)
             await FreezeDtrSummaryAsync(invoice, now, ct);
@@ -402,21 +411,85 @@ public sealed class InvoiceService(
         reason = (reason ?? string.Empty).Trim();
         if (reason.Length < 3)
             throw new PortalException("Give a reason for voiding the invoice.");
-        if (invoice.Status == InvoiceStatus.Voided)
-            throw new PortalException("The invoice is already void.", 409);
-        if (invoice.AmountPaid > 0)
-            throw new PortalException("Payments are applied to this invoice. Move them to another invoice first.", 409);
 
-        var now = Now();
-        invoice.Status = InvoiceStatus.Voided;
-        invoice.VoidReason = reason;
-        invoice.VoidedBy = actor.Name;
-        invoice.VoidedAt = now;
-        invoice.UpdatedAt = now;
         // The number stays on record as voided; it is never reused or deleted.
+        await InvoiceVoiding.VoidAsync(db, invoice, reason, actor.Name, Now(), ct);
         activity.Record(invoice.AgencyId, invoice.ClientId, actor.UserId, "invoice.voided", "invoice", $"{invoice.Number}: {reason}", entityId: invoice.Id, actorName: actor.Name);
         await db.SaveChangesAsync(ct);
         return await DetailAsync(invoice, true, ct);
+    }
+
+    /// <summary>Types the number of an invoice whose series is manual (a BIR-registered booklet), before it is approved.</summary>
+    public async Task<InvoiceDetailDto> SetNumberAsync(Actor actor, Guid id, string number, CancellationToken ct = default)
+    {
+        BillingGuard.RequireAgency(actor, AgencyPermissions.BillingManage);
+        var invoice = await LoadAsync(actor, id, ct);
+        RequireEditable(invoice);
+        if (invoice.Source != InvoiceSource.Generated)
+            throw new PortalException("An uploaded or pushed invoice keeps the number it came with.", 409);
+        number = (number ?? string.Empty).Trim();
+        if (number.Length is 0 or > 60)
+            throw new PortalException("Enter the invoice number (up to 60 characters).");
+        if (await db.Invoices.AnyAsync(i => i.AgencyId == actor.AgencyId && i.Number == number && i.Id != invoice.Id, ct))
+            throw new PortalException($"Invoice number '{number}' is already used.", 409);
+
+        invoice.Number = number;
+        invoice.UpdatedAt = Now();
+        activity.Record(invoice.AgencyId, invoice.ClientId, actor.UserId, "invoice.number-set", "invoice", number, entityId: invoice.Id, actorName: actor.Name);
+        await db.SaveChangesAsync(ct);
+        return await DetailAsync(invoice, false, ct);
+    }
+
+    public async Task<InvoiceComputationDto> ComputationAsync(Actor actor, Guid id, CancellationToken ct = default)
+    {
+        var invoice = await LoadReadableAsync(actor, id, ct);
+        var computation = InvoiceComputation.FromJson(invoice.Computation);
+        var snapshot = string.IsNullOrWhiteSpace(invoice.FormatSnapshot)
+            ? null
+            : System.Text.Json.JsonSerializer.Deserialize<InvoiceFormatSnapshot>(invoice.FormatSnapshot, FormatDocument.Json);
+        if (computation is null || snapshot is null)
+            throw new PortalException("This invoice was not priced with a billing format.", 404);
+        return new InvoiceComputationDto(invoice.Id, invoice.Number, invoice.ReferenceNo, snapshot, computation.Result);
+    }
+
+    /// <summary>The time logs a format-priced invoice was billed from, as frozen when it was generated (for disputing one of them).</summary>
+    public async Task<IReadOnlyList<InvoiceTimeLogDto>> TimeLogsAsync(Actor actor, Guid id, CancellationToken ct = default)
+    {
+        var invoice = await LoadReadableAsync(actor, id, ct);
+        if (invoice.ArrangementId is null)
+            return [];
+        var snapshot = await db.InvoiceSnapshots.FirstOrDefaultAsync(s => s.InvoiceId == invoice.Id, ct);
+        if (snapshot is null)
+            return [];
+        var rows = System.Text.Json.JsonSerializer.Deserialize<List<Documents.AttendanceSnapshotRow>>(snapshot.Content, FormatDocument.Json) ?? [];
+        return rows.Where(r => r.RecordId != Guid.Empty)
+            .OrderBy(r => r.Date).ThenBy(r => r.Guard)
+            .Select(r => new InvoiceTimeLogDto(r.RecordId, r.Date, r.Guard, r.Shift, r.Site, r.Regular, r.Overtime, r.LateMinutes))
+            .ToList();
+    }
+
+    /// <summary>
+    /// The number taken on approval: from the arrangement's series (a manual series needs the number typed first), otherwise from the
+    /// agency's default invoice sequence.
+    /// </summary>
+    private async Task<string> NextNumberAsync(Invoice invoice, DateTime now, CancellationToken ct)
+    {
+        var today = LocalClock.Today(clock);
+        if (invoice.ArrangementId is { } arrangementId)
+        {
+            var seriesId = await db.Arrangements.Where(a => a.Id == arrangementId).Select(a => a.NumberSeriesId).FirstOrDefaultAsync(ct);
+            if (seriesId is { } sid)
+            {
+                var mode = await db.NumberSeries.Where(s => s.Id == sid).Select(s => (NumberingMode?)s.Mode).FirstOrDefaultAsync(ct);
+                if (mode == NumberingMode.Manual)
+                    throw new PortalException("This invoice's numbering series is manual: enter the invoice number before approving.", 409);
+                var number = await NumberAllocator.NextAsync(db, sid, invoice.AgencyId, today, now, ct);
+                if (await db.Invoices.AnyAsync(i => i.AgencyId == invoice.AgencyId && i.Number == number, ct))
+                    throw new PortalException($"Number {number} is already used. Move the series' next number past it.", 409);
+                return number;
+            }
+        }
+        return await InvoiceNumbering.NextAsync(db, invoice.AgencyId, _s.InvoicePrefix, today.Year, now, ct);
     }
 
     // ---- files and documents -------------------------------------------------------------------------------------
@@ -524,6 +597,12 @@ public sealed class InvoiceService(
 
     private async Task RecalculateAsync(Invoice invoice, DateTime now, CancellationToken ct)
     {
+        if (InvoiceComputation.FromJson(invoice.Computation) is { } computation)
+        {
+            Reprice(invoice, computation, now);
+            return;
+        }
+
         var profile = await db.BillingProfiles.FirstOrDefaultAsync(p => p.ClientId == invoice.ClientId, ct) ?? new ClientBillingProfile();
         var lines = invoice.Lines.Select(l => new BilledLine(l.Kind, l.Description, l.SiteId ?? Guid.Empty, l.ShiftName ?? string.Empty, l.Quantity, l.UnitRate, l.Amount)).ToList();
         var totals = BillingCalculator.Totals(profile, lines);
@@ -534,10 +613,59 @@ public sealed class InvoiceService(
         invoice.UpdatedAt = now;
     }
 
+    /// <summary>
+    /// For a format-priced invoice: prices it again with its manual adjustments as personnel amounts (so the agency fee and taxes follow
+    /// the format), then rebuilds the generated lines. Adjustment lines stay as entered, after the generated ones.
+    /// </summary>
+    private void Reprice(Invoice invoice, InvoiceComputation computation, DateTime now)
+    {
+        var adjustments = invoice.Lines.Where(l => l.Kind == InvoiceLineKind.Adjustment).OrderBy(l => l.SortOrder).ToList();
+        var groups = computation.Input.Groups.Where(g => g.FixedAmount is null)
+            .Concat(adjustments.Select(l => new PricingGroupInput($"{InvoiceLineBuilder.AdjustmentPrefix}{l.Id:N}", l.Description, 0, new RateInput(RateBasis.Hourly, 0),
+                FixedAmount: l.Amount)))
+            .ToList();
+        var input = computation.Input with { Groups = groups };
+        var result = _engine.Price(input);
+
+        foreach (var generated in invoice.Lines.Where(l => l.Kind != InvoiceLineKind.Adjustment).ToList())
+        {
+            db.InvoiceLines.Remove(generated);
+            invoice.Lines.Remove(generated);
+        }
+
+        var order = 0;
+        foreach (var line in InvoiceLineBuilder.Build(result, input.Params.Inclusive))
+        {
+            var row = new InvoiceLine
+            {
+                AgencyId = invoice.AgencyId, InvoiceId = invoice.Id, SortOrder = order++, Kind = line.Kind, Description = line.Description.Length <= 300 ? line.Description : line.Description[..300],
+                GroupKey = line.GroupKey, SiteId = invoice.SiteId, Quantity = line.Quantity, UnitRate = line.UnitRate, Amount = line.Amount, CreatedAt = now, UpdatedAt = now,
+            };
+            db.InvoiceLines.Add(row);
+            // Adding through the DbSet already links it to the tracked invoice's list (relationship fix-up); never add it twice.
+            if (!invoice.Lines.Contains(row))
+                invoice.Lines.Add(row);
+        }
+        foreach (var adjustment in adjustments)
+        {
+            adjustment.SortOrder = order++;
+            adjustment.GroupKey = $"{InvoiceLineBuilder.AdjustmentPrefix}{adjustment.Id:N}";
+        }
+
+        var (subtotal, vat, total, withholding) = InvoiceLineBuilder.Totals(result);
+        invoice.Subtotal = subtotal;
+        invoice.VatAmount = vat;
+        invoice.Total = total;
+        invoice.WithholdingExpected = withholding;
+        invoice.Computation = new InvoiceComputation(input, result).ToJson();
+        invoice.UpdatedAt = now;
+    }
+
     /// <summary>Saves the time logs behind the invoice as they are now, so later attendance edits never change what the client was shown.</summary>
     private async Task FreezeDtrSummaryAsync(Invoice invoice, DateTime now, CancellationToken ct)
     {
-        if (await db.InvoiceSnapshots.AnyAsync(s => s.InvoiceId == invoice.Id, ct))
+        // A format-priced invoice froze the logs of its own billing lines when it was generated (none, for a fixed billing).
+        if (invoice.ArrangementId is not null || await db.InvoiceSnapshots.AnyAsync(s => s.InvoiceId == invoice.Id, ct))
             return;
 
         var q = db.DtrRecords.Where(r => r.ClientId == invoice.ClientId && r.WorkDate >= invoice.PeriodFrom && r.WorkDate <= invoice.PeriodTo && r.Status != DtrStatus.Pending);
@@ -582,11 +710,25 @@ public sealed class InvoiceService(
 
         var payments = await PaymentService.ForInvoiceAsync(db, invoice.Id, ct);
         var memos = await MemoService.ForInvoiceAsync(db, invoice.Id, ct);
-        var lines = invoice.Lines.OrderBy(l => l.SortOrder).Select(l => new InvoiceLineDto(l.Id, l.Kind, l.Description, l.ShiftName, l.Quantity, l.UnitRate, l.Amount, l.Reason)).ToList();
+        var lines = invoice.Lines.OrderBy(l => l.SortOrder)
+            .Select(l => new InvoiceLineDto(l.Id, l.Kind, l.Description, l.ShiftName, l.Quantity, l.UnitRate, l.Amount, l.Reason, l.GroupKey)).ToList();
+
+        string? arrangementName = null;
+        var manualNumber = false;
+        if (invoice.ArrangementId is { } arrangementId)
+        {
+            var arrangement = await db.Arrangements.Where(a => a.Id == arrangementId).Select(a => new { a.Name, a.NumberSeriesId }).FirstOrDefaultAsync(ct);
+            arrangementName = arrangement?.Name;
+            if (arrangement?.NumberSeriesId is { } seriesId)
+                manualNumber = await db.NumberSeries.AnyAsync(s => s.Id == seriesId && s.Mode == NumberingMode.Manual, ct);
+        }
+        var attachments = await db.InvoiceAttachments.CountAsync(a => a.InvoiceId == invoice.Id && (!forClient || a.VisibleToClient), ct);
+
         return new InvoiceDetailDto(
             InvoiceMapper.ToSummary(invoice, client.Name, LocalClock.Today(clock)), invoice.Subtotal, invoice.VatAmount, invoice.WithholdingExpected, invoice.Notes,
             invoice.FileName, invoice.VoidReason, invoice.CreatedBy, invoice.SubmittedBy, invoice.SubmittedAt, invoice.ApprovedBy, invoice.ApprovedAt, invoice.IssuedBy,
-            invoice.IssuedAt, invoice.VoidedBy, invoice.VoidedAt, snapshotCount, lines, deliveries, payments, memos);
+            invoice.IssuedAt, invoice.VoidedBy, invoice.VoidedAt, snapshotCount, lines, deliveries, payments, memos, invoice.ReferenceNo, invoice.BillingRunId,
+            invoice.ArrangementId, arrangementName, manualNumber, attachments);
     }
 }
 

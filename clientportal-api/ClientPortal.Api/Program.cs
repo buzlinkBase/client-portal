@@ -116,6 +116,7 @@ if (settings.RunBackgroundJobs)
 {
     builder.Services.AddHostedService<ReminderWorker>();
     builder.Services.AddHostedService<NotificationWorker>();
+    builder.Services.AddHostedService<LiveMonitorWorker>();
 }
 var sqlVersion = new MySqlServerVersion(new Version(8, 4, 8));
 builder.Services.AddDbContext<PortalDbContext>(options =>

@@ -2,7 +2,7 @@ namespace ClientPortal.Core.Models;
 
 public sealed record ClientIngest(string ExternalId, string Code, string Name);
 public sealed record SiteIngest(string ExternalId, string ClientExternalId, string Code, string Name);
-public sealed record PostIngest(string ExternalId, string SiteExternalId, string Code, string Name);
+public sealed record PostIngest(string ExternalId, string SiteExternalId, string Code, string Name, string? Position = null);
 public sealed record GuardIngest(string ExternalId, string ClientExternalId, string Code, string FullName);
 public sealed record ScheduleIngest(string PostExternalId, DateOnly WorkDate, string ShiftName, int RequiredHeadcount);
 
@@ -26,7 +26,23 @@ public sealed record DtrIngest(
     decimal NightDiffHours,
     decimal HolidayHours,
     bool OvertimeApproved,
-    IReadOnlyList<PunchIngest>? Punches);
+    IReadOnlyList<PunchIngest>? Punches,
+    // Optional detail; a source that leaves it out gets an ordinary worked day. RegularHours includes RestDayHours, and
+    // HolidayHours = LegalHolidayHours + SpecialHolidayHours.
+    string? DayType = null,
+    decimal RestDayHours = 0,
+    decimal LegalHolidayHours = 0,
+    decimal SpecialHolidayHours = 0,
+    decimal HolidayOvertimeHours = 0,
+    bool Absent = false,
+    decimal LeaveHours = 0,
+    string? LeaveType = null,
+    bool LeavePaid = false,
+    DateTime? ScheduledStart = null,
+    DateTime? ScheduledEnd = null,
+    string? ShiftKind = null,
+    string? DeploymentRole = null,
+    string? EventTag = null);
 
 /// <summary>The agency's name and logo, as its HRIS company has them. A missing logo means "no logo" (the full state is sent each time).</summary>
 public sealed record BrandingIngest(string? Name, string? LogoBase64);

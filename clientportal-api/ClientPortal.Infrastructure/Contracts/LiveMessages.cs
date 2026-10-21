@@ -16,3 +16,9 @@ public record PortalNotificationAdded
     public Guid ClientId { get; set; }
     public Guid NotificationId { get; set; }
 }
+
+/// <summary>New punches or manning arrived for a client; browsers with its live dashboard open refresh it.</summary>
+public record PortalAttendanceUpdated
+{
+    public Guid ClientId { get; set; }
+}

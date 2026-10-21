@@ -4,7 +4,26 @@ import { checkRequest, clientIp } from "@/server/request-guard";
 import { withSession } from "@/server/with-session";
 
 /** The only API areas the browser may reach through this proxy. */
-const ALLOWED_AREAS = new Set(["users", "roles", "sites", "dtr", "dtr-periods", "portal", "payments", "disputes", "statements", "vault", "notices", "ratings", "manpower", "notifications"]);
+// "invoices" is for an invoice's attachment list; the API refuses client users everything else under it.
+// "live" is the attendance dashboard; its agency-only parts are refused to client users by the API.
+const ALLOWED_AREAS = new Set([
+  "users",
+  "roles",
+  "sites",
+  "dtr",
+  "dtr-periods",
+  "portal",
+  "payments",
+  "disputes",
+  "statements",
+  "vault",
+  "notices",
+  "ratings",
+  "manpower",
+  "notifications",
+  "invoices",
+  "live",
+]);
 const SEGMENT = /^[A-Za-z0-9._~-]+$/;
 
 type Context = { params: Promise<{ path: string[] }> };

@@ -6,13 +6,23 @@ import Link from "next/link";
 import { useState } from "react";
 import { peso } from "@/lib/format";
 import { useCommentDispute, useDispute, useDisputes } from "@/lib/queries";
-import type { DisputeStatus, DisputeSummary } from "@/lib/types";
+import type { DisputeResolution, DisputeStatus, DisputeSummary } from "@/lib/types";
 
 const STATUS: Record<DisputeStatus, { color: string; label: string }> = {
   Open: { color: "red", label: "Open" },
   UnderReview: { color: "orange", label: "Being reviewed" },
   Resolved: { color: "green", label: "Resolved" },
   Declined: { color: "default", label: "Declined" },
+};
+
+// How the agency settled it, in the client's terms.
+const RESOLUTION: Record<DisputeResolution, string> = {
+  Declined: "Declined",
+  NoChange: "Accepted, no change in amount",
+  CreditMemo: "Credited (credit memo)",
+  DebitMemo: "Charged (debit memo)",
+  NextCycleAdjustment: "Adjusted in your next billing",
+  VoidAndRebill: "Invoice cancelled and billed again",
 };
 
 export function DisputesView({ canReply }: { canReply: boolean }) {
@@ -56,6 +66,11 @@ export function DisputesView({ canReply }: { canReply: boolean }) {
           { title: "Raised", render: (_, r) => dayjs(r.createdAt).format("MMM D, YYYY") },
           { title: "Status", render: (_, r) => <Tag color={STATUS[r.status].color}>{STATUS[r.status].label}</Tag> },
           {
+            title: "Answer",
+            render: (_, r) =>
+              r.resolution ? RESOLUTION[r.resolution] : r.dueBy ? <span className="text-xs text-gray-500">Expected by {dayjs(r.dueBy).format("MMM D")}</span> : null,
+          },
+          {
             title: "",
             render: (_, r) => (
               <Button size="small" onClick={() => setOpenId(r.id)}>
@@ -75,6 +90,7 @@ export function DisputesView({ canReply }: { canReply: boolean }) {
             </div>
             <div className="rounded border border-gray-100 p-3 text-sm">
               {d.lineDescription ? <div className="text-gray-500">About: {d.lineDescription}</div> : null}
+              {d.summary.timeLogLabel ? <div className="text-gray-500">Time log: {d.summary.timeLogLabel}</div> : null}
               {d.summary.reason}
             </div>
             <div className="flex flex-col gap-2">
@@ -89,7 +105,12 @@ export function DisputesView({ canReply }: { canReply: boolean }) {
               ))}
             </div>
             {closed ? (
-              d.summary.outcome ? <div className="rounded bg-gray-50 p-3 text-sm">{d.summary.outcome}</div> : null
+              d.summary.outcome ? (
+                <div className="rounded bg-gray-50 p-3 text-sm">
+                  {d.summary.resolution ? <div className="mb-1 font-semibold">{RESOLUTION[d.summary.resolution]}</div> : null}
+                  {d.summary.outcome}
+                </div>
+              ) : null
             ) : canReply ? (
               <div className="flex flex-col gap-2">
                 <Input.TextArea rows={3} maxLength={2000} value={text} placeholder="Add more information or reply to the agency" onChange={(e) => setText(e.target.value)} />

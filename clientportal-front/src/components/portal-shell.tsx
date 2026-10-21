@@ -12,7 +12,7 @@ import { ThemePicker } from "@/components/theme-picker";
 import { HttpError, auth, signInUrl } from "@/lib/http";
 import { useLiveConnection } from "@/lib/live";
 import { P, can } from "@/lib/permissions";
-import { NOTIFICATIONS_KEY } from "@/lib/queries";
+import { LIVE_KEY, NOTIFICATIONS_KEY } from "@/lib/queries";
 import type { BrandingView, ClientChoice, SessionUser } from "@/lib/types";
 
 const { Header, Sider, Content } = Layout;
@@ -52,6 +52,7 @@ export function PortalShell({
   useLiveConnection({
     onAccessChanged: () => void revalidate(),
     onNotification: () => void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }),
+    onAttendance: () => void queryClient.invalidateQueries({ queryKey: LIVE_KEY }),
   });
 
   // Someone invited to several clients works in one at a time; picking another reloads the page for it.

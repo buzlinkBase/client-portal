@@ -41,6 +41,15 @@ public sealed class RecordingLive : ILiveEvents, ILivePush
         return Task.CompletedTask;
     }
 
+    public List<Guid> AttendanceUpdates { get; } = [];
+
+    public Task AttendanceUpdatedAsync(Guid clientId, CancellationToken ct = default)
+    {
+        if (Fail) throw new InvalidOperationException("bus down");
+        AttendanceUpdates.Add(clientId);
+        return Task.CompletedTask;
+    }
+
     public Task SendToUserAsync(Guid accountId, string method, object payload, CancellationToken ct = default)
     {
         Pushed.Add(("user", accountId, method));

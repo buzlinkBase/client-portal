@@ -178,6 +178,7 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
                 else
                 {
                     post.Name = row.Name.Trim();
+                    post.Position = Clip(row.Position, 100);
                     post.UpdatedAt = now;
                 }
             }
@@ -185,7 +186,7 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
                 errors.Add(new(row.ExternalId, $"Post code '{code}' is already used at this site."));
             else
             {
-                post = new Post { AgencyId = ctx.AgencyId, ClientId = site.ClientId, SiteId = site.Id, ExternalId = row.ExternalId, Code = code, Name = row.Name.Trim(), CreatedAt = now, UpdatedAt = now };
+                post = new Post { AgencyId = ctx.AgencyId, ClientId = site.ClientId, SiteId = site.Id, ExternalId = row.ExternalId, Code = code, Name = row.Name.Trim(), Position = Clip(row.Position, 100), CreatedAt = now, UpdatedAt = now };
                 db.Posts.Add(post);
                 existing[row.ExternalId] = post;
             }
@@ -333,6 +334,25 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
             record.NightDiffHours = row.NightDiffHours;
             record.HolidayHours = row.HolidayHours;
             record.OvertimeApproved = row.OvertimeApproved;
+            record.DayType = Clip(row.DayType, 30) ?? DtrDayTypes.Regular;
+            record.RestDayHours = row.RestDayHours;
+            record.LegalHolidayHours = row.LegalHolidayHours;
+            record.SpecialHolidayHours = row.SpecialHolidayHours;
+            record.HolidayOvertimeHours = row.HolidayOvertimeHours;
+            record.Absent = row.Absent;
+            record.LeaveHours = row.LeaveHours;
+            record.LeaveType = Clip(row.LeaveType, 100);
+            record.LeavePaid = row.LeavePaid;
+            record.ScheduledStart = row.ScheduledStart;
+            record.ScheduledEnd = row.ScheduledEnd;
+            record.ShiftKind = row.ShiftKind?.Trim().ToLowerInvariant() switch
+            {
+                "night" => "Night",
+                "day" => "Day",
+                _ => null,
+            };
+            record.DeploymentRole = Clip(row.DeploymentRole, 30);
+            record.EventTag = Clip(row.EventTag, 200);
             record.Status = DtrStatus.Pending;
             record.UpdatedAt = now;
 
@@ -502,8 +522,11 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
         if (string.IsNullOrWhiteSpace(row.ShiftName))
             return "Shift name is required.";
         if (row.RegularHours < 0 || row.OvertimeHours < 0 || row.NightDiffHours < 0 || row.HolidayHours < 0
+            || row.RestDayHours < 0 || row.LegalHolidayHours < 0 || row.SpecialHolidayHours < 0 || row.HolidayOvertimeHours < 0 || row.LeaveHours < 0
             || row.BreakMinutes < 0 || row.LateMinutes < 0 || row.UndertimeMinutes < 0)
             return "Hours and minutes cannot be negative.";
+        if (row.Absent && (row.TimeIn is not null || row.TimeOut is not null))
+            return "An absent day cannot have a time-in or time-out.";
         if (row.TimeIn is not null && row.TimeOut is not null && row.TimeOut < row.TimeIn)
             return "Time-out is before time-in.";
         if (!clients.TryGetValue(row.ClientExternalId ?? "", out var client))
@@ -535,6 +558,9 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
     }
 
     private DateTime Now() => clock.GetUtcNow().UtcDateTime;
+
+    private static string? Clip(string? value, int max) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim().Length <= max ? value.Trim() : value.Trim()[..max];
 
     private static void EnsureBatch(int count)
     {
