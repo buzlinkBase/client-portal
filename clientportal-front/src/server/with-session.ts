@@ -7,21 +7,61 @@ import { SESSION_COOKIE, clearedCookie, cookieOptions, openSession, sealSession,
 
 const EXPIRY_SKEW_MS = 30_000;
 
-// One in-flight refresh per refresh token: parallel requests must not each rotate (and kill) the same token.
-const refreshing = new Map<string, Promise<Session>>();
+/**
+ * How long a finished refresh is remembered. A refresh token is single-use (AuthApi revokes it on use), and a page fires several requests
+ * at once, all carrying the same cookie: requests that arrive after one of them rotated the tokens, but before the browser stored the new
+ * cookie, would present the spent token, get a 401 and sign the person out. Within this window they get the rotated session instead.
+ */
+const GRACE_MS = 60_000;
+
+interface Refreshes {
+  /** In flight, by refresh token and client. */
+  pending: Map<string, Promise<Session>>;
+  /** Finished: the session a refresh token was rotated into, and when. */
+  done: Map<string, { session: Session; at: number }>;
+}
+
+// Kept on globalThis, not in this module: Next loads each route handler (bff, download, export, ticket, auth, ...) as its own module,
+// so a module-level map would only coordinate requests to the same route, and a page calls many routes at once.
+const shared = globalThis as typeof globalThis & { __portalRefreshes?: Refreshes };
+const refreshes: Refreshes = (shared.__portalRefreshes ??= { pending: new Map(), done: new Map() });
+
+const keyOf = (refreshToken: string, clientId: string) => `${refreshToken}:${clientId}`;
+
+/** The newest session a remembered refresh leads to: a rotated session may itself have been rotated since. */
+function remembered(key: string, clientId: string): Session | null {
+  const now = Date.now();
+  for (const [k, entry] of refreshes.done) if (now - entry.at > GRACE_MS) refreshes.done.delete(k);
+
+  let found: Session | null = null;
+  let next = refreshes.done.get(key);
+  for (let hops = 0; next && hops < 10; hops++) {
+    found = next.session;
+    next = refreshes.done.get(keyOf(found.refreshToken, clientId));
+  }
+  return found;
+}
 
 /**
  * Rotates the tokens. A refresh stays in the client the session is working in unless `clientId` names another, which is how the
- * client switcher changes client: the API answers with that client's permissions for the same person.
+ * client switcher changes client: the API answers with that client's permissions for the same person. Parallel and just-late requests
+ * with the same token share one rotation (see GRACE_MS), across every route of this server.
  */
 export function refresh(session: Session, clientId: string = session.user.clientId): Promise<Session> {
-  const key = `${session.refreshToken}:${clientId}`;
-  let pending = refreshing.get(key);
+  const key = keyOf(session.refreshToken, clientId);
+  const recent = remembered(key, clientId);
+  if (recent) return Promise.resolve(recent);
+
+  let pending = refreshes.pending.get(key);
   if (!pending) {
     pending = callApi<AuthResult>("auth/refresh", { method: "POST", json: { refreshToken: session.refreshToken, clientId } })
-      .then(({ data }) => sessionFrom(data))
-      .finally(() => refreshing.delete(key));
-    refreshing.set(key, pending);
+      .then(({ data }) => {
+        const next = sessionFrom(data);
+        refreshes.done.set(key, { session: next, at: Date.now() });
+        return next;
+      })
+      .finally(() => refreshes.pending.delete(key));
+    refreshes.pending.set(key, pending);
   }
   return pending;
 }

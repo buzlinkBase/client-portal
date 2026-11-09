@@ -29,6 +29,27 @@ export function CompareTile({ label, value, previous, goodWhen, decimals = 0 }: 
   );
 }
 
+/** A rate (0–1) as a whole percent; "—" when there is nothing to show. */
+export const pct = (rate: number | null | undefined) => (rate === null || rate === undefined ? "—" : `${Math.round(rate * 100)}%`);
+
+/**
+ * A rate against the one before it, in percentage points. Either side may be missing (no shifts, no days worked), then the change is left
+ * out rather than guessed.
+ */
+export function RateTile({ label, rate, previous, goodWhen }: { label: string; rate: number | null; previous: number | null; goodWhen: "up" | "down" }) {
+  const change = rate !== null && previous !== null ? Math.round((rate - previous) * 100) : null;
+  const good = change === null || change === 0 ? null : goodWhen === "up" ? change > 0 : change < 0;
+  const tone = good === null ? "text-gray-400" : good ? "text-emerald-600" : "text-red-600";
+  const text = change === null ? "No earlier figure" : change === 0 ? "No change" : `${change > 0 ? "▲" : "▼"} ${Math.abs(change)} pts vs before`;
+  return (
+    <div className="rounded-lg border border-gray-100 bg-gray-50 p-3">
+      <div className="text-xs text-gray-500">{label}</div>
+      <div className="text-2xl font-semibold text-gray-900">{pct(rate)}</div>
+      <div className={`text-xs ${tone}`}>{text}</div>
+    </div>
+  );
+}
+
 /** A white section with a title and optional controls on the right. */
 export function Card({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
   return (

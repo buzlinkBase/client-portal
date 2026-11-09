@@ -1,10 +1,11 @@
 "use client";
 
 import { ClockCircleOutlined } from "@ant-design/icons";
-import { Alert, Collapse, Empty, Progress, Segmented, Select, Table, Tag } from "antd";
+import { Alert, Collapse, Empty, Progress, Segmented, Select, Skeleton, Table, Tag } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
 import { Card, Tile } from "@/components/blocks";
+import { LazySection } from "@/components/lazy-section";
 import { CoverageMatrix, HeadcountChart, type HeadcountRow } from "@/components/headcount-chart";
 import { TrendChart } from "@/components/trend-chart";
 import { useLiveToday, useLiveTrends, useSites } from "@/lib/queries";
@@ -30,22 +31,57 @@ function shiftLabel(s: LiveShift) {
   return `${s.postName} · ${s.shiftName}${s.start ? ` (${time(s.start)}–${time(s.end)})` : ""}`;
 }
 
-/** The client's home page: who is on the posts right now, what is missing, the latest punches, and attendance trends. */
-export function DashboardView({ me }: { me: SessionUser }) {
-  const [siteId, setSiteId] = useState<string | undefined>();
+/** Attendance over the last 7, 30 or 90 days. Its own component so its call is made only once it is mounted (scrolled to). */
+function TrendCard({ siteId }: { siteId: string | undefined }) {
   const [days, setDays] = useState(30);
-  const sites = useSites();
-  const today = useLiveToday(siteId);
   const trends = useLiveTrends(days, siteId);
-
-  const data = today.data;
-  const tiles = data?.tiles;
-  const totals = (trends.data?.points ?? []).reduce(
+  const points = trends.data?.points ?? [];
+  const totals = points.reduce(
     (sum, p) => ({ late: sum.late + p.late, absent: sum.absent + p.absent, ut: sum.ut + p.undertimeHours, ot: sum.ot + p.overtimeHours }),
     { late: 0, absent: 0, ut: 0, ot: 0 },
   );
-  const rated = (trends.data?.points ?? []).filter((p) => p.attendanceRate !== null);
+  const rated = points.filter((p) => p.attendanceRate !== null);
   const average = rated.length > 0 ? rated.reduce((sum, p) => sum + (p.attendanceRate ?? 0), 0) / rated.length : null;
+
+  return (
+    <Card
+      title="Attendance trend"
+      extra={<Segmented value={days} onChange={(v) => setDays(Number(v))} options={[{ label: "7 days", value: 7 }, { label: "30 days", value: 30 }, { label: "90 days", value: 90 }]} />}
+    >
+      {trends.data ? (
+        <>
+          <TrendChart points={trends.data.points} />
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
+            <span>Grey: required · Green: present (lighter: provisional, from punches, until the time logs are posted) · Blue line: attendance rate</span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <Tile label="Average attendance" value={percent(average)} />
+            <Tile label="Late arrivals" value={totals.late} />
+            <Tile label="Absences" value={totals.absent} />
+            <Tile label="Undertime hrs" value={totals.ut.toFixed(1)} />
+            <Tile label="Overtime hrs" value={totals.ot.toFixed(1)} />
+          </div>
+        </>
+      ) : trends.isLoading ? (
+        <Skeleton active paragraph={{ rows: 6 }} title={false} />
+      ) : (
+        <Empty description="No attendance yet" />
+      )}
+    </Card>
+  );
+}
+
+/**
+ * The client's home page: who is on the posts right now, what is missing, the latest punches, and attendance trends. Today's figures load
+ * at once; the trend (its own, heavier call) and the long tables below the fold load only when scrolled to.
+ */
+export function DashboardView({ me }: { me: SessionUser }) {
+  const [siteId, setSiteId] = useState<string | undefined>();
+  const sites = useSites();
+  const today = useLiveToday(siteId);
+
+  const data = today.data;
+  const tiles = data?.tiles;
 
   // Chart data, derived from today's per-site-per-shift rows.
   const siteShifts = data?.bySiteShift ?? [];
@@ -84,6 +120,12 @@ export function DashboardView({ me }: { me: SessionUser }) {
             <h1 className="m-0 text-xl font-semibold">Welcome, {me.fullName}</h1>
             <div className="text-sm text-gray-500">
               <ClockCircleOutlined /> {data ? `Today, ${dayjs(data.date).format("dddd, MMM D")} · as of ${time(data.asOf)}` : "Loading today…"}
+            </div>
+            <div className="mt-1 text-xs text-gray-500">
+              <Tag color="gold" className="mr-1">
+                Provisional
+              </Tag>
+              Live figures come from punches as they happen. They become final once your agency posts the time logs, after schedules and adjustments.
             </div>
           </div>
           <Select
@@ -148,148 +190,135 @@ export function DashboardView({ me }: { me: SessionUser }) {
             </Card>
           ) : null}
 
-          <Card title="Attendance by site">
-            <Table
-              rowKey="siteId"
-              size="small"
-              pagination={false}
-              loading={today.isLoading}
-              dataSource={data?.bySite ?? []}
-              scroll={{ x: "max-content" }}
-              locale={{ emptyText: <Empty description="No shifts today" /> }}
-              columns={[
-                { title: "Site", dataIndex: "siteName" },
-                {
-                  title: "Present",
-                  render: (_, r) => (
-                    <div className="min-w-40">
-                      <Progress
-                        size="small"
-                        percent={r.tiles.required > 0 ? Math.min(100, Math.round((r.tiles.present / r.tiles.required) * 100)) : 100}
-                        status={r.tiles.short > 0 ? "exception" : "normal"}
-                        format={() => `${r.tiles.present} / ${r.tiles.required}`}
-                      />
-                    </div>
-                  ),
-                },
-                { title: "Late", align: "right", render: (_, r) => (r.tiles.late > 0 ? <span className="text-amber-600">{r.tiles.late}</span> : 0) },
-                { title: "Left early", align: "right", render: (_, r) => (r.tiles.undertime > 0 ? <span className="text-amber-600">{r.tiles.undertime}</span> : 0) },
-                { title: "Not yet in", align: "right", dataIndex: ["tiles", "notYetIn"] },
-                { title: "Absent", align: "right", render: (_, r) => (r.tiles.absent > 0 ? <span className="font-medium text-red-600">{r.tiles.absent}</span> : 0) },
-                { title: "", render: (_, r) => (r.uncovered > 0 ? <Tag color="red">{r.uncovered} not covered</Tag> : <Tag color="green">Covered</Tag>) },
-              ]}
-            />
-          </Card>
-
-          <Card title="By site and shift">
-            <Table
-              rowKey={(r) => `${r.siteId}-${r.shiftName}`}
-              size="small"
-              pagination={false}
-              loading={today.isLoading}
-              dataSource={data?.bySiteShift ?? []}
-              scroll={{ x: "max-content" }}
-              locale={{ emptyText: <Empty description="No shifts today" /> }}
-              columns={[
-                { title: "Site", dataIndex: "siteName" },
-                { title: "Shift", dataIndex: "shiftName" },
-                {
-                  title: "Clocked in",
-                  render: (_, r) => (
-                    <div className="min-w-40">
-                      <Progress
-                        size="small"
-                        percent={r.required > 0 ? Math.min(100, Math.round((r.present / r.required) * 100)) : 100}
-                        status={r.short > 0 ? "exception" : "normal"}
-                        format={() => `${r.present} / ${r.required}`}
-                      />
-                    </div>
-                  ),
-                },
-                { title: "On duty", dataIndex: "onDuty", align: "right" },
-                { title: "Late", dataIndex: "late", align: "right" },
-                { title: "Left early", dataIndex: "undertime", align: "right" },
-                { title: "Absent", dataIndex: "absent", align: "right" },
-                { title: "", render: (_, r) => (r.short > 0 ? <Tag color="red">{r.short} short</Tag> : <Tag color="green">Covered</Tag>) },
-              ]}
-            />
-          </Card>
-
-          <Card title="Shifts today">
-            {(data?.shifts ?? []).length === 0 ? (
-              <Empty description="No shifts today" />
-            ) : (
-              <Collapse
+          <LazySection title="Attendance by site">
+            <Card title="Attendance by site">
+              <Table
+                rowKey="siteId"
                 size="small"
-                items={(data?.shifts ?? []).map((s) => ({
-                  key: s.shiftId,
-                  label: (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{shiftLabel(s)}</span>
-                      <span className="text-xs text-gray-500">{s.siteName}</span>
-                      <Tag color={PHASE[s.phase].color}>{PHASE[s.phase].label}</Tag>
-                      <span className="ml-auto text-sm">
-                        {s.present} / {s.required}
-                      </span>
-                      {s.short > 0 ? <Tag color="red">{s.short} short</Tag> : null}
-                      {s.notYetIn > 0 && s.short === 0 ? <Tag>{s.notYetIn} not yet in</Tag> : null}
-                    </div>
-                  ),
-                  children:
-                    s.guards.length === 0 ? (
-                      <Empty description="Nobody has clocked in for this shift" />
-                    ) : (
-                      <Table
-                        rowKey="guardId"
-                        size="small"
-                        pagination={false}
-                        dataSource={s.guards}
-                        scroll={{ x: "max-content" }}
-                        columns={[
-                          { title: "Guard", dataIndex: "guardName" },
-                          { title: "Role", render: (_, g) => g.role ?? <span className="text-gray-400">Not deployed here</span> },
-                          { title: "In", render: (_, g) => time(g.in) },
-                          { title: "Out", render: (_, g) => time(g.out) },
-                          {
-                            title: "Status",
-                            render: (_, g) => (
-                              <div className="flex flex-wrap gap-1">
-                                <Tag color={GUARD_STATUS[g.status].color}>{GUARD_STATUS[g.status].label}</Tag>
-                                {g.lateMinutes > 0 && g.status !== "Late" ? <Tag color="orange">{g.lateMinutes}m late</Tag> : null}
-                                {g.status === "Late" ? <span className="text-xs text-gray-500">{g.lateMinutes}m</span> : null}
-                              </div>
-                            ),
-                          },
-                        ]}
-                      />
+                pagination={false}
+                loading={today.isLoading}
+                dataSource={data?.bySite ?? []}
+                scroll={{ x: "max-content" }}
+                locale={{ emptyText: <Empty description="No shifts today" /> }}
+                columns={[
+                  { title: "Site", dataIndex: "siteName" },
+                  {
+                    title: "Present",
+                    render: (_, r) => (
+                      <div className="min-w-40">
+                        <Progress
+                          size="small"
+                          percent={r.tiles.required > 0 ? Math.min(100, Math.round((r.tiles.present / r.tiles.required) * 100)) : 100}
+                          status={r.tiles.short > 0 ? "exception" : "normal"}
+                          format={() => `${r.tiles.present} / ${r.tiles.required}`}
+                        />
+                      </div>
                     ),
-                }))}
+                  },
+                  { title: "Late", align: "right", render: (_, r) => (r.tiles.late > 0 ? <span className="text-amber-600">{r.tiles.late}</span> : 0) },
+                  { title: "Left early", align: "right", render: (_, r) => (r.tiles.undertime > 0 ? <span className="text-amber-600">{r.tiles.undertime}</span> : 0) },
+                  { title: "Not yet in", align: "right", dataIndex: ["tiles", "notYetIn"] },
+                  { title: "Absent", align: "right", render: (_, r) => (r.tiles.absent > 0 ? <span className="font-medium text-red-600">{r.tiles.absent}</span> : 0) },
+                  { title: "", render: (_, r) => (r.uncovered > 0 ? <Tag color="red">{r.uncovered} not covered</Tag> : <Tag color="green">Covered</Tag>) },
+                ]}
               />
-            )}
-          </Card>
+            </Card>
+          </LazySection>
 
-          <Card
-            title="Attendance trend"
-            extra={<Segmented value={days} onChange={(v) => setDays(Number(v))} options={[{ label: "7 days", value: 7 }, { label: "30 days", value: 30 }, { label: "90 days", value: 90 }]} />}
-          >
-            {trends.data ? (
-              <>
-                <TrendChart points={trends.data.points} />
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-                  <span>Grey: required · Green: present (lighter until the time logs are verified) · Blue line: attendance rate</span>
-                </div>
-                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
-                  <Tile label="Average attendance" value={percent(average)} />
-                  <Tile label="Late arrivals" value={totals.late} />
-                  <Tile label="Absences" value={totals.absent} />
-                  <Tile label="Undertime hrs" value={totals.ut.toFixed(1)} />
-                  <Tile label="Overtime hrs" value={totals.ot.toFixed(1)} />
-                </div>
-              </>
-            ) : (
-              <Empty description={trends.isLoading ? "Loading…" : "No attendance yet"} />
-            )}
-          </Card>
+          <LazySection title="By site and shift">
+            <Card title="By site and shift">
+              <Table
+                rowKey={(r) => `${r.siteId}-${r.shiftName}`}
+                size="small"
+                pagination={false}
+                loading={today.isLoading}
+                dataSource={data?.bySiteShift ?? []}
+                scroll={{ x: "max-content" }}
+                locale={{ emptyText: <Empty description="No shifts today" /> }}
+                columns={[
+                  { title: "Site", dataIndex: "siteName" },
+                  { title: "Shift", dataIndex: "shiftName" },
+                  {
+                    title: "Clocked in",
+                    render: (_, r) => (
+                      <div className="min-w-40">
+                        <Progress
+                          size="small"
+                          percent={r.required > 0 ? Math.min(100, Math.round((r.present / r.required) * 100)) : 100}
+                          status={r.short > 0 ? "exception" : "normal"}
+                          format={() => `${r.present} / ${r.required}`}
+                        />
+                      </div>
+                    ),
+                  },
+                  { title: "On duty", dataIndex: "onDuty", align: "right" },
+                  { title: "Late", dataIndex: "late", align: "right" },
+                  { title: "Left early", dataIndex: "undertime", align: "right" },
+                  { title: "Absent", dataIndex: "absent", align: "right" },
+                  { title: "", render: (_, r) => (r.short > 0 ? <Tag color="red">{r.short} short</Tag> : <Tag color="green">Covered</Tag>) },
+                ]}
+              />
+            </Card>
+          </LazySection>
+
+          <LazySection title="Shifts today">
+            <Card title="Shifts today">
+              {(data?.shifts ?? []).length === 0 ? (
+                <Empty description="No shifts today" />
+              ) : (
+                <Collapse
+                  size="small"
+                  items={(data?.shifts ?? []).map((s) => ({
+                    key: s.shiftId,
+                    label: (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{shiftLabel(s)}</span>
+                        <span className="text-xs text-gray-500">{s.siteName}</span>
+                        <Tag color={PHASE[s.phase].color}>{PHASE[s.phase].label}</Tag>
+                        <span className="ml-auto text-sm">
+                          {s.present} / {s.required}
+                        </span>
+                        {s.short > 0 ? <Tag color="red">{s.short} short</Tag> : null}
+                        {s.notYetIn > 0 && s.short === 0 ? <Tag>{s.notYetIn} not yet in</Tag> : null}
+                      </div>
+                    ),
+                    children:
+                      s.guards.length === 0 ? (
+                        <Empty description="Nobody has clocked in for this shift" />
+                      ) : (
+                        <Table
+                          rowKey="guardId"
+                          size="small"
+                          pagination={false}
+                          dataSource={s.guards}
+                          scroll={{ x: "max-content" }}
+                          columns={[
+                            { title: "Guard", dataIndex: "guardName" },
+                            { title: "Role", render: (_, g) => g.role ?? <span className="text-gray-400">Not deployed here</span> },
+                            { title: "In", render: (_, g) => time(g.in) },
+                            { title: "Out", render: (_, g) => time(g.out) },
+                            {
+                              title: "Status",
+                              render: (_, g) => (
+                                <div className="flex flex-wrap gap-1">
+                                  <Tag color={GUARD_STATUS[g.status].color}>{GUARD_STATUS[g.status].label}</Tag>
+                                  {g.lateMinutes > 0 && g.status !== "Late" ? <Tag color="orange">{g.lateMinutes}m late</Tag> : null}
+                                  {g.status === "Late" ? <span className="text-xs text-gray-500">{g.lateMinutes}m</span> : null}
+                                </div>
+                              ),
+                            },
+                          ]}
+                        />
+                      ),
+                  }))}
+                />
+              )}
+            </Card>
+          </LazySection>
+
+          <LazySection title="Attendance trend" tall>
+            <TrendCard siteId={siteId} />
+          </LazySection>
         </div>
 
         <div className="flex flex-col gap-4">
@@ -314,7 +343,7 @@ export function DashboardView({ me }: { me: SessionUser }) {
             )}
           </Card>
 
-          <Card title="Live log">
+          <Card title="Live log" extra={<Tag color="gold">Provisional</Tag>}>
             {(data?.log ?? []).length === 0 ? (
               <Empty description="No punches since yesterday noon" />
             ) : (

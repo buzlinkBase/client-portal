@@ -30,13 +30,19 @@ export function useUrlFilters<T extends Defaults>(defaults: T) {
         else next.set(key, String(value));
       }
       const query = next.toString();
+      // Asking for the address the page is already on would re-render it on the server for nothing (and, called from a render or an
+      // effect, over and over).
+      if (query === params.toString()) return;
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [params, pathname, router],
   );
 
-  const clear = useCallback(() => router.replace(pathname, { scroll: false }), [pathname, router]);
+  const clear = useCallback(() => {
+    if (params.toString() === "") return;
+    router.replace(pathname, { scroll: false });
+  }, [params, pathname, router]);
   const active = Object.keys(defaults).some((key) => values[key] !== defaults[key]);
 
   return { values, set, clear, active };

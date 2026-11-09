@@ -18,9 +18,22 @@ import type {
   LiveTrends,
   InviteUserInput,
   PermissionInfo,
-  PortalAnalytics,
+  AnalyticsBreakdown,
+  AnalyticsDay,
+  AnalyticsRatingMonth,
+  AnalyticsSite,
+  AnalyticsSummary,
+  AuditKind,
+  AuditPage,
+  GuardProfile,
+  GuardSummary,
+  PerformanceCompliance,
+  PerformanceCoverage,
+  PerformancePunctuality,
+  PerformanceResponsiveness,
   PortalRole,
   PortalSite,
+  PostingStatus,
   PortalUser,
   RoleInput,
 } from "./types";
@@ -66,12 +79,47 @@ export const useDtr = (filters: DtrFilters) =>
 export const useHeadcount = (filters: Pick<DtrFilters, "from" | "to" | "siteId">) =>
   useQuery({ queryKey: ["headcount", filters], queryFn: () => bff<HeadcountRow[]>(`dtr/headcount${toQuery({ ...filters })}`) });
 
-export const useAnalytics = (filters: Pick<DtrFilters, "from" | "to" | "siteId">) =>
-  useQuery({
-    queryKey: ["analytics", filters],
-    queryFn: () => bff<PortalAnalytics>(`analytics${toQuery({ ...filters })}`),
+export type AnalyticsFilters = Pick<DtrFilters, "from" | "to" | "siteId">;
+
+/** One analytics section. Each is its own call, made only when its section is mounted (see LazySection). */
+function useAnalyticsSection<T>(section: string, filters: AnalyticsFilters) {
+  return useQuery({
+    queryKey: ["analytics", section, filters],
+    queryFn: () => bff<T>(`analytics/${section}${toQuery({ ...filters })}`),
     placeholderData: (previous) => previous,
   });
+}
+
+export const useAnalyticsSummary = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsSummary>("summary", filters);
+export const useAnalyticsDays = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsDay[]>("days", filters);
+export const useAnalyticsBreakdown = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsBreakdown>("breakdown", filters);
+export const useAnalyticsSites = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsSite[]>("sites", filters);
+export const useAnalyticsRatings = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsRatingMonth[]>("ratings", filters);
+
+export const useCoverage = (filters: AnalyticsFilters) => useAnalyticsSection<PerformanceCoverage>("performance/coverage", filters);
+export const usePunctuality = (filters: AnalyticsFilters) => useAnalyticsSection<PerformancePunctuality>("performance/punctuality", filters);
+export const useResponsiveness = (filters: AnalyticsFilters) => useAnalyticsSection<PerformanceResponsiveness>("performance/responsiveness", filters);
+export const useCompliance = (filters: AnalyticsFilters) => useAnalyticsSection<PerformanceCompliance>("performance/compliance", filters);
+
+export const useGuardSummaries = (filters: AnalyticsFilters) => useAnalyticsSection<GuardSummary[]>("guards", filters);
+export const useGuardProfile = (guardId: string, filters: AnalyticsFilters) => useAnalyticsSection<GuardProfile>(`guards/${guardId}`, filters);
+
+export interface AuditFilters {
+  from?: string;
+  to?: string;
+  kind?: AuditKind;
+  search?: string;
+  page: number;
+  pageSize: number;
+}
+
+/** The client's activity log (Client Admins). */
+export const useAuditLog = (filters: AuditFilters) =>
+  useQuery({ queryKey: ["audit", filters], queryFn: () => bff<AuditPage>(`audit${toQuery({ ...filters })}`), placeholderData: (previous) => previous });
+
+/** How far the time logs are final (posted) for a range. */
+export const usePosting = (range: { from: string; to: string }) =>
+  useQuery({ queryKey: ["dtr-posting", range], queryFn: () => bff<PostingStatus>(`dtr/posting${toQuery({ ...range })}`), staleTime: 5 * 60_000 });
 
 export const usePeriods = () => useQuery({ queryKey: ["dtr-periods"], queryFn: () => bff<DtrPeriod[]>("dtr-periods") });
 

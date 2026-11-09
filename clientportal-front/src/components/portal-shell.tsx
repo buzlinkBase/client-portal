@@ -6,6 +6,7 @@ import {
   CloseOutlined,
   DashboardOutlined,
   DownOutlined,
+  HistoryOutlined,
   ExportOutlined,
   FileProtectOutlined,
   LogoutOutlined,
@@ -154,6 +155,7 @@ export function PortalShell({
       pages: [
         page("/users", <TeamOutlined />, "Users", can(user, P.usersView)),
         page("/roles", <SafetyCertificateOutlined />, "Roles", can(user, P.rolesManage) || can(user, P.usersAssignRoles)),
+        page("/activity", <HistoryOutlined />, "Activity log", user.isClientAdmin),
       ],
     },
   ]

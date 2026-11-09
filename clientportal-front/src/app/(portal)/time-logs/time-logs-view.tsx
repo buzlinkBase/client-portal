@@ -9,6 +9,7 @@ import { P, can } from "@/lib/permissions";
 import { useAddFlag, useDtr, useHeadcount, usePeriods, useSignOff, useSites } from "@/lib/queries";
 import type { DtrPeriod, DtrRow, DtrStatus, SessionUser } from "@/lib/types";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
+import { PostingNotice } from "@/components/posting-notice";
 
 const DATE = "YYYY-MM-DD";
 const PAGE_SIZE = 50;
@@ -221,6 +222,8 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           description={short.slice(0, 5).map((h) => `${h.workDate} · ${h.postName} (${h.shiftName}): ${h.actual} of ${h.required}`).join("  |  ") + (short.length > 5 ? "  …" : "")}
         />
       ) : null}
+
+      <PostingNotice from={from} to={to} />
 
       <div className="rounded-xl bg-white p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-start gap-3">

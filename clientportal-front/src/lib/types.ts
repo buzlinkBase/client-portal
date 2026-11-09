@@ -398,20 +398,190 @@ export interface AnalyticsGuard {
   minutes: number;
 }
 
-/** The analytics page: the range against the range just before it, per day, per site and per guard. */
-export interface PortalAnalytics {
+export type AuditKind = "changes" | "access" | "views";
+
+/** One entry of the activity log. */
+export interface AuditEntry {
+  id: string;
+  /** CREATE, UPDATE, DELETE, LOGIN, LOGOUT, VIEW, EXPORT, ... */
+  action: string;
+  area: string;
+  entityType: string | null;
+  resourceId: string | null;
+  userId: string | null;
+  userName: string | null;
+  description: string;
+  timestamp: string;
+  status: "SUCCESS" | "FAILED";
+  ipAddress: string | null;
+  clientId: string | null;
+  clientName: string | null;
+  kind: AuditKind;
+  changes: { property: string; oldValue: string | null; newValue: string | null }[];
+}
+
+export interface AuditPage {
+  items: AuditEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** How final a range's attendance is: only days the agency has posted are final. */
+export interface PostingStatus {
+  /** The latest posted day; null when nothing is posted yet. */
+  postedThrough: string | null;
+  /** Days in the range worked out in HRIS but not posted yet. */
+  unpostedRecords: number;
+  /** The last day in the range with punches. */
+  latestPunch: string | null;
+}
+
+/** The analytics headline: the range against the range just before it, of the same length. */
+export interface AnalyticsSummary {
   from: string;
   to: string;
   previousFrom: string;
   previousTo: string;
   current: AnalyticsTotals;
   previous: AnalyticsTotals;
-  days: { date: string; totals: AnalyticsTotals }[];
+}
+
+export interface AnalyticsDay {
+  date: string;
+  totals: AnalyticsTotals;
+}
+
+export interface AnalyticsBreakdown {
   anomalies: { key: string; count: number }[];
-  sites: { siteId: string; siteName: string; current: AnalyticsTotals; previous: AnalyticsTotals }[];
   topLate: AnalyticsGuard[];
   topAbsent: AnalyticsGuard[];
-  ratings: { period: string; average: number; count: number }[];
+}
+
+export interface AnalyticsSite {
+  siteId: string;
+  siteName: string;
+  current: AnalyticsTotals;
+  previous: AnalyticsTotals;
+}
+
+export interface AnalyticsRatingMonth {
+  period: string;
+  average: number;
+  count: number;
+}
+
+// ---- agency performance (rates are 0–1, null when there is nothing to divide by) ----
+
+export interface PerformanceCoverage {
+  shifts: number;
+  required: number;
+  filled: number;
+  fillRate: number | null;
+  shortShifts: number;
+  previousFillRate: number | null;
+  days: { date: string; required: number; filled: number; shortShifts: number }[];
+  sites: { siteId: string; siteName: string; required: number; filled: number; fillRate: number | null; shortShifts: number }[];
+}
+
+export interface PunctualityWeek {
+  weekStart: string;
+  worked: number;
+  onTime: number;
+  onTimeRate: number | null;
+  lateMinutes: number;
+  absences: number;
+}
+
+export interface PerformancePunctuality {
+  worked: number;
+  onTime: number;
+  onTimeRate: number | null;
+  previousOnTimeRate: number | null;
+  averageLateMinutes: number | null;
+  absences: number;
+  absenceRate: number | null;
+  previousAbsenceRate: number | null;
+  undertimeDays: number;
+  weeks: PunctualityWeek[];
+}
+
+export interface PerformanceResponsiveness {
+  requests: number;
+  pendingRequests: number;
+  hoursToDecision: number | null;
+  hoursToSchedule: number | null;
+  comments: number;
+  openComments: number;
+  hoursToResolve: number | null;
+  periods: number;
+  awaitingSignOff: number;
+  daysToVerify: number | null;
+  daysToSignOff: number | null;
+}
+
+export interface PerformanceCompliance {
+  guards: number;
+  documents: number;
+  valid: number;
+  expiringSoon: number;
+  expired: number;
+  noExpiry: number;
+  guardsWithIssues: number;
+  findingsPer100: number | null;
+  previousFindingsPer100: number | null;
+  averageRating: number | null;
+  ratings: number;
+  previousAverageRating: number | null;
+}
+
+// ---- guards ----
+
+export interface GuardSummary {
+  guardId: string;
+  guardCode: string;
+  guardName: string;
+  daysWorked: number;
+  absences: number;
+  lateDays: number;
+  lateMinutes: number;
+  onTimeRate: number | null;
+  regularHours: number;
+  overtimeHours: number;
+  nightDiffHours: number;
+  anomalies: number;
+  sites: number;
+}
+
+export interface GuardDay {
+  date: string;
+  siteName: string;
+  postName: string;
+  shiftName: string;
+  timeIn: string | null;
+  timeOut: string | null;
+  /** Time-in against the shift start: negative early, positive late. */
+  arrivalMinutes: number | null;
+  lateMinutes: number;
+  undertimeMinutes: number;
+  regularHours: number;
+  overtimeHours: number;
+  nightDiffHours: number;
+  absent: boolean;
+  leaveType: string | null;
+  role: string | null;
+  anomalies: number;
+}
+
+export interface GuardProfile {
+  summary: GuardSummary;
+  previousOnTimeRate: number | null;
+  previousAbsences: number;
+  days: GuardDay[];
+  weeks: PunctualityWeek[];
+  places: { siteId: string; siteName: string; postName: string; days: number; coverDays: number }[];
+  documents: { title: string; kind: string; number: string | null; expiresOn: string | null; status: "Valid" | "ExpiringSoon" | "Expired" | "NoExpiry" }[];
+  ratings: AnalyticsRatingMonth[];
 }
 
 export interface NotificationList {
