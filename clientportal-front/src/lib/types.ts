@@ -153,6 +153,12 @@ export interface DtrFilters {
   siteId?: string;
   shift?: string;
   guard?: string;
+  /** Narrow by row status. */
+  status?: DtrStatus;
+  /** "true" keeps rows with an open flag. */
+  flagged?: "true";
+  /** "true" keeps rows the checks flagged. */
+  anomalous?: "true";
   page: number;
   pageSize: number;
 }
@@ -275,6 +281,19 @@ export interface LiveSiteShift {
   present: number;
   onDuty: number;
   short: number;
+  late: number;
+  undertime: number;
+  notYetIn: number;
+  absent: number;
+}
+
+/** One site's whole day: its shifts added up. */
+export interface LiveSite {
+  siteId: string;
+  siteName: string;
+  tiles: LiveTiles;
+  /** Shifts in progress that are short of people. */
+  uncovered: number;
 }
 
 export interface LiveMissing {
@@ -303,6 +322,7 @@ export interface LiveToday {
   asOf: string;
   hasPlan: boolean;
   tiles: LiveTiles;
+  bySite: LiveSite[];
   bySiteShift: LiveSiteShift[];
   shifts: LiveShift[];
   missing: LiveMissing[];
@@ -358,6 +378,40 @@ export interface BrandingView {
   name: string;
   /** Same-origin address of the logo, or null when the agency has none (the portal's own mark is shown). */
   logoUrl: string | null;
+}
+
+/** What a range of time logs adds up to. `late` and `absent` count day records. */
+export interface AnalyticsTotals {
+  records: number;
+  regularHours: number;
+  overtimeHours: number;
+  nightDiffHours: number;
+  late: number;
+  absent: number;
+  anomalies: number;
+}
+
+export interface AnalyticsGuard {
+  guardId: string;
+  guardName: string;
+  days: number;
+  minutes: number;
+}
+
+/** The analytics page: the range against the range just before it, per day, per site and per guard. */
+export interface PortalAnalytics {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  current: AnalyticsTotals;
+  previous: AnalyticsTotals;
+  days: { date: string; totals: AnalyticsTotals }[];
+  anomalies: { key: string; count: number }[];
+  sites: { siteId: string; siteName: string; current: AnalyticsTotals; previous: AnalyticsTotals }[];
+  topLate: AnalyticsGuard[];
+  topAbsent: AnalyticsGuard[];
+  ratings: { period: string; average: number; count: number }[];
 }
 
 export interface NotificationList {

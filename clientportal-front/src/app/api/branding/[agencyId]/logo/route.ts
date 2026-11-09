@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { agencyIdOf } from "@/server/branding";
-import { env } from "@/server/env";
+import { portalApiBase } from "@/server/env";
 
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
@@ -14,7 +14,7 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ ag
 
   let upstream: Response;
   try {
-    upstream = await fetch(`${env().portalApiUrl.replace(/\/+$/, "")}/api/v1/branding/${agencyId}/logo`, {
+    upstream = await fetch(`${portalApiBase()}/branding/${agencyId}/logo`, {
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),
     });

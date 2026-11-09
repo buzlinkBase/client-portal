@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { PortalShell } from "@/components/portal-shell";
 import { AGENCY_COOKIE, agencyIdOf, brandingOf } from "@/server/branding";
+import { hrisOrigin } from "@/server/hris";
 import { SESSION_COOKIE, openSession } from "@/server/session";
 
 /** The agency's brand for the signed-in person, from the agency this browser signed in to; null shows the portal's own look. */
@@ -18,12 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** Where the HRIS app's sign-in is (HRIS_APP_URL), or nothing when it isn't configured or isn't a web address. */
 function hrisSignInUrl(): string | undefined {
-  try {
-    const url = new URL(process.env.HRIS_APP_URL ?? "");
-    return url.protocol === "https:" || url.protocol === "http:" ? `${url.origin}/login` : undefined;
-  } catch {
-    return undefined;
-  }
+  const origin = hrisOrigin();
+  return origin ? `${origin}/login` : undefined;
 }
 
 export default async function PortalLayout({ children }: { children: ReactNode }) {

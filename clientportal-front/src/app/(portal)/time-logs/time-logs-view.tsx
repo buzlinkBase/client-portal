@@ -1,12 +1,13 @@
 "use client";
 
-import { CheckCircleOutlined, DownloadOutlined, FlagOutlined, WarningOutlined } from "@ant-design/icons";
-import { Alert, App, Button, Input, Modal, Select, Table, Tag } from "antd";
+import { CheckCircleOutlined, ClearOutlined, DownloadOutlined, FilePdfOutlined, FlagOutlined, SearchOutlined, WarningOutlined } from "@ant-design/icons";
+import { Alert, App, Button, Checkbox, Empty, Input, Modal, Segmented, Select, Table, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import { P, can } from "@/lib/permissions";
 import { useAddFlag, useDtr, useHeadcount, usePeriods, useSignOff, useSites } from "@/lib/queries";
-import type { DtrPeriod, DtrRow, SessionUser } from "@/lib/types";
+import type { DtrPeriod, DtrRow, DtrStatus, SessionUser } from "@/lib/types";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
 
 const DATE = "YYYY-MM-DD";
@@ -23,6 +24,50 @@ const ANOMALY_LABEL: Record<string, string> = {
 
 const STATUS_COLOR = { Pending: "default", Verified: "blue", SignedOff: "green" } as const;
 const STATUS_LABEL = { Pending: "Not yet verified", Verified: "Verified", SignedOff: "Signed off" } as const;
+
+type Preset = "today" | "yesterday" | "week" | "month" | "lastMonth";
+
+const PRESETS: { label: string; value: Preset }[] = [
+  { label: "Today", value: "today" },
+  { label: "Yesterday", value: "yesterday" },
+  { label: "Last 7 days", value: "week" },
+  { label: "This month", value: "month" },
+  { label: "Last month", value: "lastMonth" },
+];
+
+function presetRange(preset: Preset): [Dayjs, Dayjs] {
+  const today = dayjs();
+  switch (preset) {
+    case "today":
+      return [today, today];
+    case "yesterday":
+      return [today.subtract(1, "day"), today.subtract(1, "day")];
+    case "week":
+      return [today.subtract(6, "day"), today];
+    case "month":
+      return [today.startOf("month"), today];
+    case "lastMonth":
+      return [today.subtract(1, "month").startOf("month"), today.subtract(1, "month").endOf("month")];
+  }
+}
+
+/** The preset a range equals, so the quick buttons light up only when they describe what is shown. */
+function matchPreset(range: [Dayjs, Dayjs]): Preset | undefined {
+  return PRESETS.find((p) => {
+    const [from, to] = presetRange(p.value);
+    return from.isSame(range[0], "day") && to.isSame(range[1], "day");
+  })?.value;
+}
+
+/** Follows a typed value after a short pause, so a search runs as you type without a request per keystroke. */
+function useDebounced<T>(value: T, ms = 400): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const id = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(id);
+  }, [value, ms]);
+  return settled;
+}
 
 const time = (value: string | null) => (value ? dayjs(value).format("HH:mm") : "—");
 const hours = (n: number) => (n ? n.toFixed(2) : "—");
@@ -52,18 +97,45 @@ function dayTags(r: DtrRow): DayTag[] {
 
 export function TimeLogsView({ me }: { me: SessionUser }) {
   const { message, modal } = App.useApp();
-  const [range, setRange] = useState<[Dayjs, Dayjs]>([dayjs().subtract(6, "day"), dayjs()]);
-  const [siteId, setSiteId] = useState<string | undefined>();
-  const [guard, setGuard] = useState("");
-  const [shift, setShift] = useState("");
+  // A link from elsewhere (analytics, a notification) can open the page already filtered; after that the filters are the page's own.
+  const linked = useSearchParams();
+  const [range, setRange] = useState<[Dayjs, Dayjs]>(() => linkedRange(linked.get("from"), linked.get("to")));
+  const [siteId, setSiteId] = useState<string | undefined>(() => linked.get("siteId") ?? undefined);
+  const [guardText, setGuardText] = useState(() => linked.get("guard") ?? "");
+  const [shiftText, setShiftText] = useState("");
+  const guard = useDebounced(guardText.trim());
+  const shift = useDebounced(shiftText.trim());
+  const [status, setStatus] = useState<DtrStatus | undefined>(() => {
+    const value = linked.get("status");
+    return value && value in STATUS_LABEL ? (value as DtrStatus) : undefined;
+  });
+  const [flaggedOnly, setFlaggedOnly] = useState(() => linked.get("flagged") === "true");
+  const [anomalousOnly, setAnomalousOnly] = useState(() => linked.get("anomalous") === "true");
   const [page, setPage] = useState(1);
   const [flagging, setFlagging] = useState<DtrRow | null>(null);
   const [comment, setComment] = useState("");
 
+  const preset = matchPreset(range);
+  const filtered = !!siteId || !!guardText || !!shiftText || !!status || flaggedOnly || anomalousOnly;
+  const clearFilters = () => {
+    setSiteId(undefined);
+    setGuardText("");
+    setShiftText("");
+    setStatus(undefined);
+    setFlaggedOnly(false);
+    setAnomalousOnly(false);
+    setPage(1);
+  };
+
   const from = range[0].format(DATE);
   const to = range[1].format(DATE);
   const sites = useSites();
-  const logs = useDtr({ from, to, siteId, guard: guard || undefined, shift: shift || undefined, page, pageSize: PAGE_SIZE });
+  const rowFilters = {
+    status,
+    flagged: flaggedOnly ? ("true" as const) : undefined,
+    anomalous: anomalousOnly ? ("true" as const) : undefined,
+  };
+  const logs = useDtr({ from, to, siteId, guard: guard || undefined, shift: shift || undefined, ...rowFilters, page, pageSize: PAGE_SIZE });
   const headcount = useHeadcount({ from, to, siteId });
   const periods = usePeriods();
   const signOff = useSignOff();
@@ -104,7 +176,18 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
     }
   }
 
-  const exportUrl = `/api/export/time-logs?${new URLSearchParams({ from, to, ...(siteId ? { siteId } : {}), ...(guard ? { guard } : {}), ...(shift ? { shift } : {}) })}`;
+  const exportUrl = `/api/export/time-logs?${new URLSearchParams({
+    from,
+    to,
+    ...(siteId ? { siteId } : {}),
+    ...(guard ? { guard } : {}),
+    ...(shift ? { shift } : {}),
+    ...(rowFilters.status ? { status: rowFilters.status } : {}),
+    ...(rowFilters.flagged ? { flagged: rowFilters.flagged } : {}),
+    ...(rowFilters.anomalous ? { anomalous: rowFilters.anomalous } : {}),
+  })}`;
+  const headcountExportUrl = `/api/export/headcount?${new URLSearchParams({ from, to, ...(siteId ? { siteId } : {}) })}`;
+  const rangeText =range[0].isSame(range[1], "day") ? range[0].format("MMM D, YYYY") : `${range[0].format("MMM D")} – ${range[1].format("MMM D, YYYY")}`;
 
   return (
     <div className="flex flex-col gap-4">
@@ -115,11 +198,16 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           showIcon
           title={`Time logs from ${p.from} to ${p.to} were verified by ${p.verifiedBy} and are waiting for your sign-off.`}
           action={
-            canSignOff ? (
-              <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => confirmSignOff(p)}>
-                Review &amp; sign off
+            <div className="flex flex-wrap gap-2">
+              <Button size="small" icon={<FilePdfOutlined />} href={summaryUrl(p)} target="_blank" rel="noopener noreferrer">
+                Summary
               </Button>
-            ) : undefined
+              {canSignOff ? (
+                <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => confirmSignOff(p)}>
+                  Review &amp; sign off
+                </Button>
+              ) : null}
+            </div>
           }
         />
       ))}
@@ -135,112 +223,228 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
       ) : null}
 
       <div className="rounded-xl bg-white p-4 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-end gap-3">
-          <h1 className="m-0 mr-auto text-xl font-semibold">Time logs</h1>
-          <MobileRangePicker
-           
-            value={range}
-            allowClear={false}
-            onChange={(value) => {
-              if (value?.[0] && value[1]) {
-                setRange([value[0], value[1]]);
-                setPage(1);
-              }
-            }}
-          />
-          <Select
-            allowClear
-            placeholder="All sites"
-            className="w-full sm:w-auto sm:min-w-40"
-            value={siteId}
-            options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
-            onChange={(value) => {
-              setSiteId(value);
-              setPage(1);
-            }}
-          />
-          <Input.Search
-            allowClear
-            placeholder="Guard name"
-            className="w-full sm:w-44"
-            onSearch={(value) => {
-              setGuard(value);
-              setPage(1);
-            }}
-          />
-          <Input.Search
-            allowClear
-            placeholder="Shift"
-            className="w-full sm:w-32"
-            onSearch={(value) => {
-              setShift(value);
-              setPage(1);
-            }}
-          />
+        <div className="mb-4 flex flex-wrap items-start gap-3">
+          <div className="mr-auto">
+            <h1 className="m-0 text-xl font-semibold">Time logs</h1>
+            <p className="m-0 text-sm text-gray-500">Each guard&apos;s day: when they clocked in and out, the hours worked and anything the checks flagged.</p>
+          </div>
           {can(me, P.timeLogsExport) ? (
-            <Button icon={<DownloadOutlined />} href={exportUrl}>
-              Export CSV
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button icon={<DownloadOutlined />} href={headcountExportUrl}>
+                Export headcount
+              </Button>
+              <Button icon={<DownloadOutlined />} href={exportUrl}>
+                Export CSV
+              </Button>
+            </div>
           ) : null}
         </div>
 
-        {logs.data ? (
-          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <Stat label="Regular hrs" value={logs.data.totals.regular} />
-            <Stat label="Overtime hrs" value={logs.data.totals.overtime} />
-            <Stat label="Night diff hrs" value={logs.data.totals.nightDiff} />
-            <Stat label="Holiday hrs" value={logs.data.totals.holiday} />
-            <Stat label="Flagged by checks" value={logs.data.totals.anomalies} warn={logs.data.totals.anomalies > 0} />
+        <div className="mb-4 flex flex-col gap-3 rounded-lg border border-gray-100 bg-canvas p-3">
+          <div className="overflow-x-auto">
+            <Segmented
+              value={preset ?? ""}
+              options={PRESETS}
+              onChange={(value) => {
+                setRange(presetRange(value as Preset));
+                setPage(1);
+              }}
+            />
           </div>
-        ) : null}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[auto_minmax(10rem,1fr)_minmax(10rem,1fr)_minmax(8rem,12rem)_auto]">
+            <MobileRangePicker
+              value={range}
+              allowClear={false}
+              onChange={(value) => {
+                if (value?.[0] && value[1]) {
+                  setRange([value[0], value[1]]);
+                  setPage(1);
+                }
+              }}
+            />
+            <Select
+              allowClear
+              placeholder="All sites"
+              value={siteId}
+              options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
+              onChange={(value) => {
+                setSiteId(value);
+                setPage(1);
+              }}
+            />
+            <Input
+              allowClear
+              prefix={<SearchOutlined className="text-gray-400" />}
+              placeholder="Search guard name"
+              value={guardText}
+              onChange={(e) => {
+                setGuardText(e.target.value);
+                setPage(1);
+              }}
+            />
+            <Input
+              allowClear
+              prefix={<SearchOutlined className="text-gray-400" />}
+              placeholder="Shift, e.g. DS"
+              value={shiftText}
+              onChange={(e) => {
+                setShiftText(e.target.value);
+                setPage(1);
+              }}
+            />
+            <Button icon={<ClearOutlined />} disabled={!filtered} onClick={clearFilters}>
+              Clear filters
+            </Button>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Select<DtrStatus>
+              allowClear
+              className="min-w-44"
+              placeholder="Any status"
+              value={status}
+              options={(Object.keys(STATUS_LABEL) as DtrStatus[]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
+              onChange={(value) => {
+                setStatus(value);
+                setPage(1);
+              }}
+            />
+            <Checkbox
+              checked={anomalousOnly}
+              onChange={(e) => {
+                setAnomalousOnly(e.target.checked);
+                setPage(1);
+              }}
+            >
+              Flagged by checks only
+            </Checkbox>
+            <Checkbox
+              checked={flaggedOnly}
+              onChange={(e) => {
+                setFlaggedOnly(e.target.checked);
+                setPage(1);
+              }}
+            >
+              With open comments only
+            </Checkbox>
+          </div>
+        </div>
+
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <Stat label="Regular hrs" value={logs.data?.totals.regular} />
+          <Stat label="Overtime hrs" value={logs.data?.totals.overtime} />
+          <Stat label="Night diff hrs" value={logs.data?.totals.nightDiff} />
+          <Stat label="Holiday hrs" value={logs.data?.totals.holiday} />
+          <Stat label="Flagged by checks" value={logs.data?.totals.anomalies} warn={(logs.data?.totals.anomalies ?? 0) > 0} />
+        </div>
+
+        <div className="mb-2 text-sm text-gray-500">
+          {logs.data ? `${logs.data.total} time log${logs.data.total === 1 ? "" : "s"}` : "Loading…"} · {rangeText}
+        </div>
 
         <Table<DtrRow>
           rowKey="id"
-          size="small"
+          size="middle"
+          sticky
           loading={logs.isLoading || logs.isFetching}
           dataSource={logs.data?.rows ?? []}
           scroll={{ x: "max-content" }}
-          pagination={{ current: page, pageSize: PAGE_SIZE, total: logs.data?.total ?? 0, showSizeChanger: false, onChange: setPage }}
+          className="[&_.row-bad>td]:bg-red-500/10! [&_.row-warn>td]:bg-amber-500/10!"
+          rowClassName={(r) => (r.absent || r.anomalies.some((a) => a.blocking) ? "row-bad" : r.anomalies.length > 0 ? "row-warn" : "")}
+          pagination={{ current: page, pageSize: PAGE_SIZE, total: logs.data?.total ?? 0, showSizeChanger: false, hideOnSinglePage: true, onChange: setPage }}
+          locale={{
+            emptyText: (
+              <Empty
+                description={filtered ? "No time logs match these filters." : "No time logs for these dates yet. They appear once the agency processes the guards' punches."}
+              >
+                {filtered ? <Button onClick={clearFilters}>Clear filters</Button> : <Button onClick={() => setRange(presetRange("lastMonth"))}>Show last month</Button>}
+              </Empty>
+            ),
+          }}
           columns={[
-            { title: "Date", dataIndex: "workDate" },
-            { title: "Site / post", render: (_, r) => <div><div>{r.siteName}</div><div className="text-xs text-gray-500">{r.postName}</div></div> },
-            { title: "Guard", dataIndex: "guardName" },
+            {
+              title: "Date",
+              render: (_, r) => (
+                <div className="whitespace-nowrap">
+                  <div className="font-medium">{dayjs(r.workDate).format("MMM D")}</div>
+                  <div className="text-xs text-gray-500">{dayjs(r.workDate).format("dddd")}</div>
+                </div>
+              ),
+            },
+            {
+              title: "Guard",
+              render: (_, r) => (
+                <div>
+                  <div className="font-medium">{r.guardName}</div>
+                  <div className="text-xs text-gray-500">
+                    {r.siteName} · {r.postName}
+                  </div>
+                </div>
+              ),
+            },
             {
               title: "Shift",
               render: (_, r) => (
                 <div className="flex flex-wrap items-center gap-1">
                   <span>{r.shiftName}</span>
                   {dayTags(r).map((t) => (
-                    <Tag key={t.label} color={t.color} title={t.title}>
+                    <Tag key={t.label} color={t.color} title={t.title} className="m-0">
                       {t.label}
                     </Tag>
                   ))}
                 </div>
               ),
             },
-            { title: "In", render: (_, r) => time(r.timeIn) },
-            { title: "Out", render: (_, r) => time(r.timeOut) },
-            { title: "Late", render: (_, r) => (r.lateMinutes ? `${r.lateMinutes}m` : "—") },
-            { title: "Reg", align: "right", render: (_, r) => hours(r.regularHours) },
-            { title: "OT", align: "right", render: (_, r) => hours(r.overtimeHours) },
-            { title: "ND", align: "right", render: (_, r) => hours(r.nightDiffHours) },
-            { title: "Hol", align: "right", render: (_, r) => hours(r.holidayHours) },
             {
-              title: "Checks",
+              title: "Time in – out",
+              render: (_, r) =>
+                r.absent && !r.timeIn ? (
+                  <span className="text-gray-400">No punch</span>
+                ) : (
+                  <div className="whitespace-nowrap">
+                    <span className="font-mono">
+                      {time(r.timeIn)} – {time(r.timeOut)}
+                    </span>
+                    {r.lateMinutes ? (
+                      <Tag color="orange" className="ml-2">
+                        {r.lateMinutes}m late
+                      </Tag>
+                    ) : null}
+                  </div>
+                ),
+            },
+            {
+              title: "Hours",
+              children: [
+                { title: "Reg", align: "right", render: (_, r) => hours(r.regularHours) },
+                { title: "OT", align: "right", render: (_, r) => hours(r.overtimeHours) },
+                { title: "ND", align: "right", render: (_, r) => hours(r.nightDiffHours) },
+                { title: "Hol", align: "right", render: (_, r) => hours(r.holidayHours) },
+              ],
+            },
+            {
+              title: "Review",
               render: (_, r) => (
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap items-center gap-1">
+                  <Tag color={STATUS_COLOR[r.status]} className="m-0">
+                    {STATUS_LABEL[r.status]}
+                  </Tag>
                   {r.anomalies.map((a) => (
-                    <Tag key={a.type} color={a.blocking ? "red" : "orange"} title={a.detail ?? undefined}>
+                    <Tag key={a.type} color={a.blocking ? "red" : "orange"} title={a.detail ?? undefined} className="m-0">
                       {ANOMALY_LABEL[a.type] ?? a.type}
                     </Tag>
                   ))}
-                  {r.flags.length > 0 ? <Tag color="purple" title={r.flags.map((f) => `${f.userName}: ${f.comment}`).join("\n")}>{r.flags.length} comment{r.flags.length === 1 ? "" : "s"}</Tag> : null}
+                  {r.flags.length > 0 ? (
+                    <Tag color="purple" title={r.flags.map((f) => `${f.userName}: ${f.comment}`).join("\n")} className="m-0">
+                      {r.flags.length} comment{r.flags.length === 1 ? "" : "s"}
+                    </Tag>
+                  ) : null}
                 </div>
               ),
             },
-            { title: "Status", render: (_, r) => <Tag color={STATUS_COLOR[r.status]}>{STATUS_LABEL[r.status]}</Tag> },
             {
-              title: "",
+              title: "Actions",
+              align: "right",
+              fixed: "right",
               render: (_, r) =>
                 canReview && r.status !== "SignedOff" ? (
                   <Button size="small" icon={<FlagOutlined />} onClick={() => setFlagging(r)}>
@@ -251,6 +455,39 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           ]}
         />
       </div>
+
+      {(periods.data?.length ?? 0) > 0 ? (
+        <div className="rounded-xl bg-white p-4 sm:p-6">
+          <h2 className="m-0 mb-1 text-base font-semibold">Verified periods</h2>
+          <p className="mt-0 mb-3 text-sm text-gray-500">Each period&apos;s hours per guard, ready to print or attach to billing.</p>
+          <Table<DtrPeriod>
+            rowKey="id"
+            size="small"
+            dataSource={periods.data ?? []}
+            pagination={{ pageSize: 10, hideOnSinglePage: true }}
+            scroll={{ x: "max-content" }}
+            columns={[
+              { title: "Period", render: (_, p) => `${dayjs(p.from).format("MMM D")} – ${dayjs(p.to).format("MMM D, YYYY")}` },
+              {
+                title: "Status",
+                render: (_, p) =>
+                  p.status === "SignedOff" ? <Tag color="green">Signed off by {p.signedOffBy}</Tag> : <Tag color="blue">Waiting for sign-off</Tag>,
+              },
+              { title: "Verified by", render: (_, p) => `${p.verifiedBy} · ${dayjs(p.verifiedAt).format("MMM D, YYYY")}` },
+              {
+                title: "Actions",
+                align: "right",
+                fixed: "right",
+                render: (_, p) => (
+                  <Button size="small" icon={<FilePdfOutlined />} href={summaryUrl(p)} target="_blank" rel="noopener noreferrer">
+                    Summary
+                  </Button>
+                ),
+              },
+            ]}
+          />
+        </div>
+      ) : null}
 
       <Modal
         title={flagging ? `Comment on ${flagging.guardName} — ${flagging.workDate}` : ""}
@@ -268,11 +505,25 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
   );
 }
 
-function Stat({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
+/** The range a link asked for, if it is a valid one; otherwise the last 7 days. */
+function linkedRange(from: string | null, to: string | null): [Dayjs, Dayjs] {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  const start = from && iso.test(from) ? dayjs(from) : null;
+  const end = to && iso.test(to) ? dayjs(to) : null;
+  return start?.isValid() && end?.isValid() && !end.isBefore(start) ? [start, end] : [dayjs().subtract(6, "day"), dayjs()];
+}
+
+/** A period's printable summary; it opens in a new tab like every other printout. */
+const summaryUrl = (p: DtrPeriod) => `/api/download/dtr-periods/${p.id}/summary.pdf`;
+
+function Stat({ label, value, warn }: { label: string; value?: number; warn?: boolean }) {
+  const muted = value === undefined || value === 0;
   return (
     <div className="rounded-lg border border-gray-100 bg-canvas px-3 py-2">
       <div className="text-xs text-gray-500">{label}</div>
-      <div className={`text-lg font-semibold ${warn ? "text-orange-600" : ""}`}>{Number.isInteger(value) ? value : value.toFixed(2)}</div>
+      <div className={`text-lg font-semibold ${warn ? "text-orange-600" : muted ? "text-gray-400" : ""}`}>
+        {value === undefined ? "—" : Number.isInteger(value) ? value : value.toFixed(2)}
+      </div>
     </div>
   );
 }

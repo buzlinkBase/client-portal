@@ -17,6 +17,7 @@ const ALLOWED_AREAS = new Set([
   "manpower",
   "notifications",
   "live",
+  "analytics",
 ]);
 const SEGMENT = /^[A-Za-z0-9._~-]+$/;
 

@@ -48,6 +48,18 @@ export function NotificationBell() {
           )}
         />
       )}
+      <div className="mt-2 text-center">
+        <Button
+          size="small"
+          type="link"
+          onClick={() => {
+            setOpen(false);
+            router.push("/notifications");
+          }}
+        >
+          See all notifications
+        </Button>
+      </div>
     </div>
   );
 

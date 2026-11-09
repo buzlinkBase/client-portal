@@ -28,3 +28,8 @@ export function env(): ServerEnv {
   cached = { portalApiUrl: parsed.data.PORTAL_API_URL, sessionKey: new Uint8Array(key) };
   return cached;
 }
+
+/** Where the portal endpoints live on the HRIS API (the portal is a module of it, under /api/v1/portal). */
+export function portalApiBase(): string {
+  return `${env().portalApiUrl.replace(/\/+$/, "")}/api/v1/portal`;
+}

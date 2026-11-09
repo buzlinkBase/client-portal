@@ -1,5 +1,5 @@
 import "server-only";
-import { env } from "./env";
+import { portalApiBase } from "./env";
 
 /** An API call that failed: the HTTP status and a message safe to show the user. */
 export class ApiError extends Error {
@@ -48,7 +48,7 @@ export interface ApiResult<T = unknown> {
 
 /** One call to the portal API with the {message,status,data} envelope removed and failures turned into ApiError. */
 export async function callApi<T = unknown>(path: string, options: CallOptions = {}): Promise<ApiResult<T>> {
-  const url = `${env().portalApiUrl.replace(/\/+$/, "")}/api/v1/${path.replace(/^\/+/, "")}`;
+  const url = `${portalApiBase()}/${path.replace(/^\/+/, "")}`;
   const headers: Record<string, string> = { Accept: "application/json" };
   if (options.token) headers.Authorization = `Bearer ${options.token}`;
   if (options.forwardedFor) headers["X-Forwarded-For"] = options.forwardedFor;

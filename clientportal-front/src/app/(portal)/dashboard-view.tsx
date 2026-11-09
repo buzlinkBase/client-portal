@@ -3,7 +3,9 @@
 import { ClockCircleOutlined } from "@ant-design/icons";
 import { Alert, Collapse, Empty, Progress, Segmented, Select, Table, Tag } from "antd";
 import dayjs from "dayjs";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import { Card, Tile } from "@/components/blocks";
+import { CoverageMatrix, HeadcountChart, type HeadcountRow } from "@/components/headcount-chart";
 import { TrendChart } from "@/components/trend-chart";
 import { useLiveToday, useLiveTrends, useSites } from "@/lib/queries";
 import type { GuardLiveStatus, LiveShift, SessionUser, ShiftPhase } from "@/lib/types";
@@ -23,28 +25,6 @@ const GUARD_STATUS: Record<GuardLiveStatus, { label: string; color: string }> = 
   Undertime: { label: "Left early", color: "volcano" },
   OffDuty: { label: "Off duty", color: "default" },
 };
-
-function Tile({ label, value, tone }: { label: string; value: string | number; tone?: "warn" | "bad" | "good" }) {
-  const color = tone === "bad" ? "text-red-600" : tone === "warn" ? "text-amber-600" : tone === "good" ? "text-emerald-600" : "text-gray-900";
-  return (
-    <div className="rounded-lg border border-gray-100 bg-gray-50 p-3">
-      <div className="text-xs text-gray-500">{label}</div>
-      <div className={`text-2xl font-semibold ${color}`}>{value}</div>
-    </div>
-  );
-}
-
-function Card({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="rounded-xl bg-white p-4 sm:p-6">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="m-0 mr-auto text-base font-semibold">{title}</h2>
-        {extra}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 function shiftLabel(s: LiveShift) {
   return `${s.postName} · ${s.shiftName}${s.start ? ` (${time(s.start)}–${time(s.end)})` : ""}`;
@@ -66,6 +46,35 @@ export function DashboardView({ me }: { me: SessionUser }) {
   );
   const rated = (trends.data?.points ?? []).filter((p) => p.attendanceRate !== null);
   const average = rated.length > 0 ? rated.reduce((sum, p) => sum + (p.attendanceRate ?? 0), 0) / rated.length : null;
+
+  // Chart data, derived from today's per-site-per-shift rows.
+  const siteShifts = data?.bySiteShift ?? [];
+  const byShift = new Map<string, HeadcountRow>();
+  const cells = new Map<string, { present: number; required: number }>();
+  for (const r of siteShifts) {
+    const row = byShift.get(r.shiftName) ?? { key: r.shiftName, label: r.shiftName, required: 0, present: 0, notYetIn: 0, absent: 0, late: 0, undertime: 0 };
+    row.required += r.required;
+    row.present += r.present;
+    row.notYetIn += r.notYetIn;
+    row.absent += r.absent;
+    row.late += r.late;
+    row.undertime += r.undertime;
+    byShift.set(r.shiftName, row);
+    cells.set(`${r.siteId}|${r.shiftName}`, { present: r.present, required: r.required });
+  }
+  const shiftRows = [...byShift.values()];
+  const shiftNames = shiftRows.map((r) => r.label);
+  const siteRows: HeadcountRow[] = (data?.bySite ?? []).map((s) => ({
+    key: s.siteId,
+    label: s.siteName,
+    required: s.tiles.required,
+    present: s.tiles.present,
+    notYetIn: s.tiles.notYetIn,
+    absent: s.tiles.absent,
+    late: s.tiles.late,
+    undertime: s.tiles.undertime,
+  }));
+  const siteList = (data?.bySite ?? []).map((s) => ({ id: s.siteId, name: s.siteName }));
 
   return (
     <div className="flex flex-col gap-4">
@@ -116,7 +125,63 @@ export function DashboardView({ me }: { me: SessionUser }) {
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <div className="flex flex-col gap-4 xl:col-span-2">
-          <Card title="Required vs on duty">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Card title="Guards per shift">
+              {shiftRows.length === 0 ? (
+                <Empty description="No shifts today" />
+              ) : (
+                <HeadcountChart rows={shiftRows} ariaLabel="Guards clocked in per shift today" />
+              )}
+            </Card>
+            <Card title="Guards per site">
+              {siteRows.length === 0 ? (
+                <Empty description="No shifts today" />
+              ) : (
+                <HeadcountChart rows={siteRows} ariaLabel="Guards clocked in per site today" />
+              )}
+            </Card>
+          </div>
+
+          {siteList.length > 1 && shiftNames.length > 0 ? (
+            <Card title="Coverage by site and shift">
+              <CoverageMatrix sites={siteList} shifts={shiftNames} cells={cells} />
+            </Card>
+          ) : null}
+
+          <Card title="Attendance by site">
+            <Table
+              rowKey="siteId"
+              size="small"
+              pagination={false}
+              loading={today.isLoading}
+              dataSource={data?.bySite ?? []}
+              scroll={{ x: "max-content" }}
+              locale={{ emptyText: <Empty description="No shifts today" /> }}
+              columns={[
+                { title: "Site", dataIndex: "siteName" },
+                {
+                  title: "Present",
+                  render: (_, r) => (
+                    <div className="min-w-40">
+                      <Progress
+                        size="small"
+                        percent={r.tiles.required > 0 ? Math.min(100, Math.round((r.tiles.present / r.tiles.required) * 100)) : 100}
+                        status={r.tiles.short > 0 ? "exception" : "normal"}
+                        format={() => `${r.tiles.present} / ${r.tiles.required}`}
+                      />
+                    </div>
+                  ),
+                },
+                { title: "Late", align: "right", render: (_, r) => (r.tiles.late > 0 ? <span className="text-amber-600">{r.tiles.late}</span> : 0) },
+                { title: "Left early", align: "right", render: (_, r) => (r.tiles.undertime > 0 ? <span className="text-amber-600">{r.tiles.undertime}</span> : 0) },
+                { title: "Not yet in", align: "right", dataIndex: ["tiles", "notYetIn"] },
+                { title: "Absent", align: "right", render: (_, r) => (r.tiles.absent > 0 ? <span className="font-medium text-red-600">{r.tiles.absent}</span> : 0) },
+                { title: "", render: (_, r) => (r.uncovered > 0 ? <Tag color="red">{r.uncovered} not covered</Tag> : <Tag color="green">Covered</Tag>) },
+              ]}
+            />
+          </Card>
+
+          <Card title="By site and shift">
             <Table
               rowKey={(r) => `${r.siteId}-${r.shiftName}`}
               size="small"
@@ -142,6 +207,9 @@ export function DashboardView({ me }: { me: SessionUser }) {
                   ),
                 },
                 { title: "On duty", dataIndex: "onDuty", align: "right" },
+                { title: "Late", dataIndex: "late", align: "right" },
+                { title: "Left early", dataIndex: "undertime", align: "right" },
+                { title: "Absent", dataIndex: "absent", align: "right" },
                 { title: "", render: (_, r) => (r.short > 0 ? <Tag color="red">{r.short} short</Tag> : <Tag color="green">Covered</Tag>) },
               ]}
             />

@@ -13,7 +13,34 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
 
-/** How a theme looks to Ant Design: its light or dark algorithm, the brand color and the surfaces. */
+// The HRIS's neutrals, so the same Ant Design component looks the same in both apps. Light: every gray antd would paint is a faint teal
+// tint (text, borders, fills, placeholders). Dark: the HRIS's neutral dark borders and text.
+const LIGHT_NEUTRALS = {
+  colorText: "#17352f",
+  colorTextSecondary: "#2f6b5e",
+  colorTextTertiary: "#3d7a6c",
+  colorTextQuaternary: "#8cc7b8",
+  colorTextDisabled: "#8cc7b8",
+  colorTextPlaceholder: "#7fb5a8",
+  colorBorder: "#c8eee3",
+  colorBorderSecondary: "#dcf3ec",
+  colorSplit: "rgba(34, 181, 147, 0.12)",
+  colorFill: "rgba(34, 181, 147, 0.14)",
+  colorFillSecondary: "rgba(34, 181, 147, 0.09)",
+  colorFillTertiary: "rgba(34, 181, 147, 0.06)",
+  colorFillQuaternary: "rgba(34, 181, 147, 0.03)",
+  colorBgContainerDisabled: "#f3fbf8",
+};
+
+const DARK_NEUTRALS = {
+  colorText: "#f2f2f4",
+  colorTextSecondary: "#a1a1a6",
+  colorTextTertiary: "#8e8e93",
+  colorBorder: "#3a3a3e",
+  colorBorderSecondary: "#2e2e32",
+};
+
+/** How a theme looks to Ant Design: its light or dark algorithm, the brand color, the surfaces and the HRIS's neutrals. */
 function antdConfig(theme: PortalTheme): ThemeConfig {
   const dark = theme.mode === "dark";
   return {
@@ -22,7 +49,8 @@ function antdConfig(theme: PortalTheme): ThemeConfig {
       colorPrimary: theme.primary,
       borderRadius: 8,
       colorBgLayout: theme.canvas,
-      // The default light surface is already white; a dark theme names its own so cards, the header and menus agree with the page.
+      ...(dark ? DARK_NEUTRALS : LIGHT_NEUTRALS),
+      // The default light surface is already white; the dark theme names its own so cards, the header and menus agree with the page.
       ...(dark ? { colorBgContainer: theme.surface, colorBgElevated: theme.surface } : {}),
     },
     components: {

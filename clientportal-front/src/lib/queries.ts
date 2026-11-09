@@ -18,6 +18,7 @@ import type {
   LiveTrends,
   InviteUserInput,
   PermissionInfo,
+  PortalAnalytics,
   PortalRole,
   PortalSite,
   PortalUser,
@@ -64,6 +65,13 @@ export const useDtr = (filters: DtrFilters) =>
 
 export const useHeadcount = (filters: Pick<DtrFilters, "from" | "to" | "siteId">) =>
   useQuery({ queryKey: ["headcount", filters], queryFn: () => bff<HeadcountRow[]>(`dtr/headcount${toQuery({ ...filters })}`) });
+
+export const useAnalytics = (filters: Pick<DtrFilters, "from" | "to" | "siteId">) =>
+  useQuery({
+    queryKey: ["analytics", filters],
+    queryFn: () => bff<PortalAnalytics>(`analytics${toQuery({ ...filters })}`),
+    placeholderData: (previous) => previous,
+  });
 
 export const usePeriods = () => useQuery({ queryKey: ["dtr-periods"], queryFn: () => bff<DtrPeriod[]>("dtr-periods") });
 
@@ -113,6 +121,8 @@ export const useInviteUser = () =>
 
 export const useResendInvite = () => useAction((id: string) => bff(`users/${id}/resend-invite`, { method: "POST" }), [keys.users]);
 export const useRevokeInvite = () => useAction((id: string) => bff(`users/${id}/invite`, { method: "DELETE" }), [keys.users]);
+/** Takes someone who has accepted out of the client (their history here stays). */
+export const useRemoveUser = () => useAction((id: string) => bff(`users/${id}`, { method: "DELETE" }), [keys.users]);
 export const useResetAccess = () => useAction((id: string) => bff(`users/${id}/reset-access`, { method: "POST" }), [keys.users]);
 
 export const useAssignRoles = () =>
@@ -169,6 +179,13 @@ export const useNotifications = () =>
     queryFn: () => bff<NotificationList>("notifications?take=20"),
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
+  });
+
+/** The notification page's list: the newest 100, the most the server returns. It shares the bell's key prefix so reads and live pushes refresh it. */
+export const useNotificationHistory = () =>
+  useQuery({
+    queryKey: [...NOTIFICATIONS_KEY, "history"] as const,
+    queryFn: () => bff<NotificationList>("notifications?take=100"),
   });
 
 /** Marks the given notifications (or all of them, with no ids) as read. */

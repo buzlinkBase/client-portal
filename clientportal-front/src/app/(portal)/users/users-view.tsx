@@ -1,13 +1,14 @@
 "use client";
 
-import { MailOutlined, PlusOutlined } from "@ant-design/icons";
-import { App, Button, Checkbox, Dropdown, Form, Input, Modal, Select, Table, Tag } from "antd";
+import { MailOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { App, Button, Checkbox, Dropdown, Form, Input, Modal, Segmented, Select, Table, Tag } from "antd";
 import { useMemo, useState } from "react";
 import { P, can } from "@/lib/permissions";
 import {
   useAssignRoles,
   useAssignSites,
   useInviteUser,
+  useRemoveUser,
   useResendInvite,
   useResetAccess,
   useRevokeInvite,
@@ -18,6 +19,13 @@ import {
   useUsers,
 } from "@/lib/queries";
 import type { PortalUser, SessionUser } from "@/lib/types";
+
+type StatusFilter = "all" | "active" | "invited" | "inactive";
+
+const statusOf = (u: PortalUser): Exclude<StatusFilter, "all"> => (u.invitePending ? "invited" : u.isActive ? "active" : "inactive");
+
+const lastSeen = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "Never";
 
 interface InviteForm {
   email: string;
@@ -40,7 +48,10 @@ export function UsersView({ me }: { me: SessionUser }) {
   const resend = useResendInvite();
   const revoke = useRevokeInvite();
   const reset = useResetAccess();
+  const remove = useRemoveUser();
 
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<StatusFilter>("all");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editing, setEditing] = useState<PortalUser | null>(null);
   const [inviteForm] = Form.useForm<InviteForm>();
@@ -50,6 +61,17 @@ export function UsersView({ me }: { me: SessionUser }) {
   const siteOptions = useMemo(() => (sites.data ?? []).map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` })), [sites.data]);
   const roleName = (id: string) => roles.data?.find((r) => r.id === id)?.name ?? "—";
   const siteName = (id: string) => sites.data?.find((s) => s.id === id)?.code ?? "—";
+
+  const all = useMemo(() => users.data ?? [], [users.data]);
+  const counts = useMemo(() => {
+    const c = { all: all.length, active: 0, invited: 0, inactive: 0 };
+    for (const u of all) c[statusOf(u)]++;
+    return c;
+  }, [all]);
+  const shown = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return all.filter((u) => (status === "all" || statusOf(u) === status) && (!needle || u.fullName.toLowerCase().includes(needle) || u.email.toLowerCase().includes(needle)));
+  }, [all, search, status]);
 
   const canInvite = can(me, P.usersInvite);
   const canAssign = can(me, P.usersAssignRoles);
@@ -117,8 +139,9 @@ export function UsersView({ me }: { me: SessionUser }) {
       });
       items.push({
         key: "reset",
-        label: "Send password reset",
-        onClick: () => run(reset.mutateAsync(u.id), "Reset link sent."),
+        label: "Reset password",
+        onClick: () =>
+          confirm("Reset password?", `${u.email} will get an email with a link to choose a new password.`, () => reset.mutateAsync(u.id), "Reset link sent."),
       });
     }
     if (me.isClientAdmin && !isSelf) {
@@ -126,6 +149,21 @@ export function UsersView({ me }: { me: SessionUser }) {
         key: "admin",
         label: u.isClientAdmin ? "Remove admin rights" : "Make Client Admin",
         onClick: () => run(setAdmin.mutateAsync({ id: u.id, isClientAdmin: !u.isClientAdmin }), "Admin rights updated."),
+      });
+    }
+    if (canManage && !isSelf) {
+      items.push({ type: "divider" as const, key: "d" });
+      items.push({
+        key: "remove",
+        label: "Remove from client",
+        danger: true,
+        onClick: () =>
+          confirm(
+            "Remove this user?",
+            `${u.fullName} will lose access to this client's portal straight away. Their past activity stays on record. You can invite them again later.`,
+            () => remove.mutateAsync(u.id),
+            "User removed.",
+          ),
       });
     }
     return items;
@@ -142,10 +180,32 @@ export function UsersView({ me }: { me: SessionUser }) {
         ) : null}
       </div>
 
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Input
+          allowClear
+          className="w-full sm:w-72"
+          prefix={<SearchOutlined />}
+          placeholder="Search name or email"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Segmented<StatusFilter>
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: "all", label: `All ${counts.all}` },
+            { value: "active", label: `Active ${counts.active}` },
+            { value: "invited", label: `Invited ${counts.invited}` },
+            { value: "inactive", label: `Inactive ${counts.inactive}` },
+          ]}
+        />
+      </div>
+
       <Table<PortalUser>
         rowKey="id"
         loading={users.isLoading}
-        dataSource={users.data ?? []}
+        dataSource={shown}
+        locale={{ emptyText: all.length === 0 ? "No users yet." : "No users match your search." }}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
         scroll={{ x: "max-content" }}
         columns={[
@@ -173,6 +233,7 @@ export function UsersView({ me }: { me: SessionUser }) {
               ),
           },
           { title: "Sites", render: (_, u) => (u.isClientAdmin ? "All" : u.siteIds.map((id) => <Tag key={id}>{siteName(id)}</Tag>)) },
+          { title: "Last sign-in", render: (_, u) => (u.invitePending ? <span className="text-gray-400">—</span> : lastSeen(u.lastLoginAt)) },
           {
             title: "",
             align: "right",

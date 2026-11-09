@@ -1,14 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ApiError, CLIENT_HEADER } from "@/server/api-client";
-import { env } from "@/server/env";
+import { portalApiBase } from "@/server/env";
 import { withSession } from "@/server/with-session";
 
 // Only these file-returning endpoints may be fetched through this route; everything else goes through the JSON proxy.
 const ALLOWED = [
   /^vault\/documents\/[0-9a-f-]{36}\/file$/i,
+  /^dtr-periods\/[0-9a-f-]{36}\/summary\.pdf$/i,
 ];
 
-/** Streams a file from the API (a guard document) using the signed-in user's session. */
+/** Streams a file from the API (a guard document, a period summary) using the signed-in user's session. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
   const path = (await params).path.join("/");
   if (!ALLOWED.some((pattern) => pattern.test(path))) return NextResponse.json({ error: "Not found." }, { status: 404 });
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     async (token, clientId) => {
       let response: Response;
       try {
-        response = await fetch(`${env().portalApiUrl.replace(/\/+$/, "")}/api/v1/${path}`, {
+        response = await fetch(`${portalApiBase()}/${path}`, {
           headers: { Authorization: `Bearer ${token}`, [CLIENT_HEADER]: clientId },
           cache: "no-store",
           signal: AbortSignal.timeout(60_000),
