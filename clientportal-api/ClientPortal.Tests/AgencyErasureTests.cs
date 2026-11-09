@@ -30,7 +30,8 @@ public class AgencyErasureTests
 
     private Task ConsumeAsync(Guid agency, CompanyPurgeStage stage)
     {
-        var consumer = new HrisCompanyPurgeConsumer(new AgencyDataEraser(_db, _files, NullLogger<AgencyDataEraser>.Instance));
+        var consumer = new HrisCompanyPurgeConsumer(
+            new AgencyDataEraser(_db, _files, NullLogger<AgencyDataEraser>.Instance), NullLogger<HrisCompanyPurgeConsumer>.Instance);
         var context = new Mock<ConsumeContext<PurgeCompanyData>>();
         context.SetupGet(c => c.Message).Returns(new PurgeCompanyData { TenantId = agency, Stage = stage });
         context.SetupGet(c => c.CancellationToken).Returns(CancellationToken.None);

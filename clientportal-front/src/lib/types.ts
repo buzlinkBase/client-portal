@@ -157,78 +157,6 @@ export interface DtrFilters {
   pageSize: number;
 }
 
-export type InvoiceDisplayStatus = "Draft" | "ForReview" | "Approved" | "Issued" | "PartiallyPaid" | "Paid" | "Overdue" | "Voided";
-
-export interface InvoiceSummary {
-  id: string;
-  memoTotal: number;
-  number: string | null;
-  displayStatus: InvoiceDisplayStatus;
-  periodFrom: string;
-  periodTo: string;
-  invoiceDate: string;
-  dueDate: string;
-  total: number;
-  amountPaid: number;
-  balance: number;
-  daysOverdue: number;
-  hasFile: boolean;
-}
-
-export interface InvoiceLine {
-  id: string;
-  kind: string;
-  description: string;
-  quantity: number;
-  unitRate: number;
-  amount: number;
-  reason: string | null;
-}
-
-export interface PaymentSummary {
-  id: string;
-  paymentDate: string;
-  amount: number;
-  method: string;
-  reference: string;
-  status: "Pending" | "Confirmed" | "Rejected";
-  checkStatus: string;
-  receiptNumber: string | null;
-  rejectReason: string | null;
-  hasProof: boolean;
-  allocated: number;
-  unallocated: number;
-}
-
-export interface InvoiceDetail {
-  summary: InvoiceSummary;
-  subtotal: number;
-  vatAmount: number;
-  notes: string | null;
-  dtrSummaryRecords: number;
-  lines: InvoiceLine[];
-  payments: PaymentSummary[];
-  memos: { id: string; kind: "Credit" | "Debit"; number: string; memoDate: string; total: number; reason: string }[];
-  /** Set for invoices billed with a billing format: they have a full billing packet (PDF) and may carry attachments. */
-  referenceNo: string | null;
-  arrangementId: string | null;
-  attachments: number;
-}
-
-export interface InvoiceAttachment {
-  id: string;
-  category: string;
-  title: string;
-  fileName: string;
-  contentType: string;
-  uploadedAt: string;
-}
-
-export interface InvoicePage {
-  rows: InvoiceSummary[];
-  total: number;
-}
-
 export interface GuardRow {
   guardId: string;
   code: string;
@@ -288,65 +216,6 @@ export interface ManpowerRequest {
   decisionNote: string | null;
   createdAt: string;
 }
-
-export type DisputeStatus = "Open" | "UnderReview" | "Resolved" | "Declined";
-
-export interface DisputeSummary {
-  id: string;
-  invoiceId: string;
-  invoiceNumber: string;
-  status: DisputeStatus;
-  disputedAmount: number;
-  reason: string;
-  raisedBy: string;
-  createdAt: string;
-  resolvedAt: string | null;
-  outcome: string | null;
-  /** When the agency's answer is due; null for older disputes. */
-  dueBy: string | null;
-  resolution: DisputeResolution | null;
-  timeLogLabel: string | null;
-}
-
-export type DisputeResolution = "Declined" | "NoChange" | "CreditMemo" | "DebitMemo" | "NextCycleAdjustment" | "VoidAndRebill";
-
-/** A time log an invoice was billed from, for disputing one guard on one day. */
-export interface InvoiceTimeLog {
-  recordId: string;
-  date: string;
-  guard: string;
-  shift: string;
-  site: string;
-  regular: number;
-  overtime: number;
-  lateMinutes: number;
-}
-
-export interface DisputeDetail {
-  summary: DisputeSummary;
-  lineDescription: string | null;
-  comments: { id: string; author: string; fromAgency: boolean; body: string; at: string }[];
-}
-
-export interface StatementLine {
-  date: string;
-  type: string;
-  reference: string;
-  debit: number;
-  credit: number;
-  balance: number;
-}
-
-export interface Statement {
-  clientName: string;
-  from: string;
-  to: string;
-  openingBalance: number;
-  lines: StatementLine[];
-  closingBalance: number;
-}
-
-// ---- live attendance ----
 
 export type ShiftPhase = "Upcoming" | "InProgress" | "Ended";
 export type GuardLiveStatus = "OnDuty" | "Late" | "Undertime" | "OffDuty";
@@ -457,14 +326,6 @@ export interface LiveTrends {
   clientId: string;
   days: number;
   points: TrendPoint[];
-}
-
-export interface ClientBalance {
-  billed: number;
-  paid: number;
-  outstanding: number;
-  overdue: number;
-  credit: number;
 }
 
 export interface InviteUserInput {

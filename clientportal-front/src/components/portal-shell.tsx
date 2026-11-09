@@ -1,6 +1,6 @@
 "use client";
 
-import { ClockCircleOutlined, DashboardOutlined, ExclamationCircleOutlined, NotificationOutlined, StarOutlined, FileTextOutlined, ProfileOutlined, LogoutOutlined, MenuOutlined, RocketOutlined, SafetyCertificateOutlined, TeamOutlined, WalletOutlined } from "@ant-design/icons";
+import { ClockCircleOutlined, DashboardOutlined, NotificationOutlined, StarOutlined, LogoutOutlined, MenuOutlined, RocketOutlined, SafetyCertificateOutlined, TeamOutlined } from "@ant-design/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { App, Button, Drawer, Layout, Menu, Select, Tooltip } from "antd";
 import Link from "next/link";
@@ -71,10 +71,6 @@ export function PortalShell({
   const items = [
     { key: "/", icon: <DashboardOutlined />, label: <Link href="/">Overview</Link>, show: true },
     { key: "/time-logs", icon: <ClockCircleOutlined />, label: <Link href="/time-logs">Time logs</Link>, show: can(user, P.timeLogsView) },
-    { key: "/invoices", icon: <FileTextOutlined />, label: <Link href="/invoices">Invoices</Link>, show: can(user, P.invoicesView) },
-    { key: "/payments", icon: <WalletOutlined />, label: <Link href="/payments">Payments</Link>, show: can(user, P.paymentsView) },
-    { key: "/statements", icon: <ProfileOutlined />, label: <Link href="/statements">Statement</Link>, show: can(user, P.invoicesView) },
-    { key: "/disputes", icon: <ExclamationCircleOutlined />, label: <Link href="/disputes">Disputes</Link>, show: can(user, P.disputesView) },
     { key: "/documents", icon: <SafetyCertificateOutlined />, label: <Link href="/documents">Guard documents</Link>, show: can(user, P.vaultView) },
     { key: "/manpower", icon: <TeamOutlined />, label: <Link href="/manpower">Manpower requests</Link>, show: can(user, P.manpowerRequest) },
     { key: "/ratings", icon: <StarOutlined />, label: <Link href="/ratings">Rate our service</Link>, show: can(user, P.ratingsSubmit) },

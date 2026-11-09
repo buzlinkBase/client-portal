@@ -1,5 +1,5 @@
 using ClientPortal.Core.Abstractions;
-using ClientPortal.Core.Services.Billing;
+using ClientPortal.Core.Services.Common;
 using ClientPortal.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 

@@ -11,16 +11,10 @@ export const P = {
   timeLogsReview: "timelogs:review",
   timeLogsSignoff: "timelogs:signoff",
   timeLogsExport: "timelogs:export",
-  invoicesView: "invoices:view",
-  invoicesDownload: "invoices:download",
-  paymentsView: "payments:view",
-  paymentsSubmitProof: "payments:submitproof",
   vaultView: "vault:view",
   noticesView: "notices:view",
   ratingsSubmit: "ratings:submit",
   manpowerRequest: "manpower:request",
-  disputesView: "disputes:view",
-  disputesCreate: "disputes:create",
 } as const;
 
 /** No admin shortcut: the API already hands admins every permission of the sections the agency switched on, and nothing beyond them. */

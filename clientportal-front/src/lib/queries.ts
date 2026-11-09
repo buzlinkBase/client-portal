@@ -1,30 +1,21 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { bff, upload } from "./http";
+import { bff } from "./http";
 import type {
-  ClientBalance,
   GuardDocument,
   GuardRow,
   ManpowerRequest,
   MyRating,
   NotificationList,
   Notice,
-  DisputeDetail,
-  DisputeSummary,
-  Statement,
   DtrFilters,
   DtrFlag,
   DtrPage,
   DtrPeriod,
   HeadcountRow,
-  InvoiceAttachment,
-  InvoiceDetail,
-  InvoiceTimeLog,
-  InvoicePage,
   LiveToday,
   LiveTrends,
-  PaymentSummary,
   InviteUserInput,
   PermissionInfo,
   PortalRole,
@@ -81,24 +72,6 @@ export const useSignOff = () => useAction((id: string) => bff<DtrPeriod>(`dtr-pe
 export const useAddFlag = () =>
   useAction((v: { id: string; comment: string }) => bff<DtrFlag>(`dtr/${v.id}/flags`, { method: "POST", json: { comment: v.comment } }), [["dtr"]]);
 
-export const useInvoices = (page: number) =>
-  useQuery({ queryKey: ["invoices", page], queryFn: () => bff<InvoicePage>(`portal/invoices${toQuery({ page, pageSize: 20 })}`), placeholderData: (previous) => previous });
-
-export const useInvoice = (id: string) => useQuery({ queryKey: ["invoice", id], queryFn: () => bff<InvoiceDetail>(`portal/invoices/${id}`) });
-
-export const useInvoiceTimeLogs = (id: string, enabled: boolean) =>
-  useQuery({ queryKey: ["invoice-time-logs", id], queryFn: () => bff<InvoiceTimeLog[]>(`invoices/${id}/time-logs`), enabled });
-
-export const useInvoiceAttachments = (id: string, enabled: boolean) =>
-  useQuery({ queryKey: ["invoice-attachments", id], queryFn: () => bff<InvoiceAttachment[]>(`invoices/${id}/attachments`), enabled });
-
-export const useBalance = (enabled = true) => useQuery({ queryKey: ["balance"], queryFn: () => bff<ClientBalance>("portal/balance"), enabled });
-
-export const useMyPayments = () => useQuery({ queryKey: ["payments"], queryFn: () => bff<PaymentSummary[]>("payments/mine") });
-
-export const useSubmitProof = () =>
-  useAction((form: FormData) => upload<PaymentSummary>("/api/upload/payment-proof", form), [["payments"], ["invoices"], ["invoice"], ["balance"]]);
-
 export const useGuardRows = () => useQuery({ queryKey: ["vault-guards"], queryFn: () => bff<GuardRow[]>("vault/guards") });
 
 export const useGuardDocuments = (guardId: string | null) =>
@@ -134,24 +107,6 @@ export const useCreateManpower = () =>
   );
 
 export const useCancelManpower = () => useAction((id: string) => bff<ManpowerRequest>(`manpower/${id}/cancel`, { method: "POST" }), [["manpower"]]);
-
-export const useDisputes = () => useQuery({ queryKey: ["disputes"], queryFn: () => bff<DisputeSummary[]>("disputes") });
-
-export const useDispute = (id: string | null) =>
-  useQuery({ queryKey: ["dispute", id], queryFn: () => bff<DisputeDetail>(`disputes/${id}`), enabled: !!id });
-
-export const useCreateDispute = () =>
-  useAction(
-    (v: { invoiceId: string; invoiceLineId: string | null; amount: number; reason: string; dtrRecordId: string | null }) =>
-      bff<DisputeDetail>("disputes", { method: "POST", json: v }),
-    [["disputes"], ["invoice"]],
-  );
-
-export const useCommentDispute = () =>
-  useAction((v: { id: string; body: string }) => bff<DisputeDetail>(`disputes/${v.id}/comments`, { method: "POST", json: { body: v.body } }), [["dispute"], ["disputes"]]);
-
-export const useStatement = (from: string, to: string) =>
-  useQuery({ queryKey: ["statement", from, to], queryFn: () => bff<Statement>(`statements${toQuery({ from, to })}`) });
 
 export const useInviteUser = () =>
   useAction((input: InviteUserInput) => bff<PortalUser>("users/invite", { method: "POST", json: input }), [keys.users]);

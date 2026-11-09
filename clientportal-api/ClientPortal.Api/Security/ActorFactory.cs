@@ -9,8 +9,8 @@ public interface IActorAccessor
     /// <summary>The caller for client, user, role and DTR administration. Agency staff need the Client Manage permission (or the Owner role).</summary>
     Actor Current { get; }
 
-    /// <summary>The caller for billing. Agency staff need at least one billing permission (or the Owner role); each billing action checks its own.</summary>
-    Actor Billing { get; }
+    /// <summary>The caller for operations (vault, notices, ratings, manpower). Agency staff need an operations permission (or the Owner role); each action checks its own.</summary>
+    Actor Operations { get; }
 }
 
 /// <summary>
@@ -20,13 +20,13 @@ public interface IActorAccessor
 public sealed class ActorAccessor(IHttpContextAccessor http) : IActorAccessor
 {
     private Actor? _current;
-    private Actor? _billing;
+    private Actor? _operations;
 
-    public Actor Current => _current ??= Build(billing: false);
+    public Actor Current => _current ??= Build(operations: false);
 
-    public Actor Billing => _billing ??= Build(billing: true);
+    public Actor Operations => _operations ??= Build(operations: true);
 
-    private Actor Build(bool billing)
+    private Actor Build(bool operations)
     {
         var user = http.HttpContext?.User ?? throw new PortalException("Unauthorized.", 401);
 
@@ -50,7 +50,7 @@ public sealed class ActorAccessor(IHttpContextAccessor http) : IActorAccessor
             ? AgencyPermissions.All.ToHashSet()
             : user.FindAll("permission").Select(p => p.Value).Where(p => AgencyPermissions.All.Contains(p)).ToHashSet();
 
-        var allowed = billing ? held.Any(p => p != AgencyPermissions.ManageClients) : held.Contains(AgencyPermissions.ManageClients);
+        var allowed = operations ? held.Any(p => p != AgencyPermissions.ManageClients) : held.Contains(AgencyPermissions.ManageClients);
         if (!allowed)
             throw new PortalException("Forbidden.", 403);
 

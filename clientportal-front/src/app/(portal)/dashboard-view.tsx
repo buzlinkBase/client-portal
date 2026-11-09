@@ -3,12 +3,9 @@
 import { ClockCircleOutlined } from "@ant-design/icons";
 import { Alert, Collapse, Empty, Progress, Segmented, Select, Table, Tag } from "antd";
 import dayjs from "dayjs";
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { TrendChart } from "@/components/trend-chart";
-import { peso } from "@/lib/format";
-import { P, can } from "@/lib/permissions";
-import { useBalance, useLiveToday, useLiveTrends, useSites } from "@/lib/queries";
+import { useLiveToday, useLiveTrends, useSites } from "@/lib/queries";
 import type { GuardLiveStatus, LiveShift, SessionUser, ShiftPhase } from "@/lib/types";
 
 const time = (value: string | null) => (value ? dayjs(value).format("h:mm A") : "—");
@@ -53,15 +50,13 @@ function shiftLabel(s: LiveShift) {
   return `${s.postName} · ${s.shiftName}${s.start ? ` (${time(s.start)}–${time(s.end)})` : ""}`;
 }
 
-/** The client's home page: who is on the posts right now, what is missing, the latest punches, attendance trends and the account. */
+/** The client's home page: who is on the posts right now, what is missing, the latest punches, and attendance trends. */
 export function DashboardView({ me }: { me: SessionUser }) {
   const [siteId, setSiteId] = useState<string | undefined>();
   const [days, setDays] = useState(30);
   const sites = useSites();
   const today = useLiveToday(siteId);
   const trends = useLiveTrends(days, siteId);
-  const showBilling = can(me, P.invoicesView);
-  const balance = useBalance(showBilling);
 
   const data = today.data;
   const tiles = data?.tiles;
@@ -230,21 +225,6 @@ export function DashboardView({ me }: { me: SessionUser }) {
         </div>
 
         <div className="flex flex-col gap-4">
-          {showBilling ? (
-            <Card title="Billing" extra={<Link href="/invoices">Invoices</Link>}>
-              {balance.data ? (
-                <div className="grid grid-cols-2 gap-3">
-                  <Tile label="Outstanding" value={peso(balance.data.outstanding)} />
-                  <Tile label="Overdue" value={peso(balance.data.overdue)} tone={balance.data.overdue > 0 ? "bad" : undefined} />
-                  <Tile label="Paid" value={peso(balance.data.paid)} />
-                  <Tile label="Credit" value={peso(balance.data.credit)} />
-                </div>
-              ) : (
-                <Empty description="Loading…" />
-              )}
-            </Card>
-          ) : null}
-
           <Card title="Missing from their post">
             {(data?.missing ?? []).length === 0 ? (
               <Empty description="Everyone deployed is accounted for" />

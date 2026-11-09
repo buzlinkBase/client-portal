@@ -100,8 +100,6 @@ public static class DependencyInjection
         }
         services.AddScoped<AgencyDataEraser>();
         services.AddSingleton<IFileStore>(_ => new LocalFileStore(config["Storage:Root"] ?? Path.Combine(AppContext.BaseDirectory, "App_Data", "files")));
-        // Billing packets (format-priced invoices) as PDF.
-        services.AddSingleton<ClientPortal.Core.Services.Billing.Documents.IPacketRenderer, QuestPdfPacketRenderer>();
         return services;
     }
 }

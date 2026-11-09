@@ -1,7 +1,7 @@
 using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Models;
 using ClientPortal.Core.Security;
-using ClientPortal.Core.Services.Billing;
+using ClientPortal.Core.Services.Common;
 using ClientPortal.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -33,7 +33,7 @@ public sealed class ManpowerService(IPortalDb db, IActivityRecorder activity, Ti
         var q = db.ManpowerRequests.Where(r => r.AgencyId == actor.AgencyId);
         if (actor.IsAgency)
         {
-            BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
+            AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
             if (clientId is { } c) q = q.Where(r => r.ClientId == c);
         }
         else
@@ -95,7 +95,7 @@ public sealed class ManpowerService(IPortalDb db, IActivityRecorder activity, Ti
 
     public async Task<ManpowerRequestDto> DecideAsync(Actor actor, Guid id, DecideManpowerRequest request, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
         var row = await db.ManpowerRequests.FirstOrDefaultAsync(r => r.Id == id && r.AgencyId == actor.AgencyId, ct) ?? throw new PortalException("Request not found.", 404);
         if (row.Status != ManpowerRequestStatus.Pending)
             throw new PortalException("This request has already been decided or cancelled.", 409);
@@ -116,7 +116,7 @@ public sealed class ManpowerService(IPortalDb db, IActivityRecorder activity, Ti
 
     public async Task<ManpowerRequestDto> DispatchAsync(Actor actor, Guid id, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
         var row = await db.ManpowerRequests.FirstOrDefaultAsync(r => r.Id == id && r.AgencyId == actor.AgencyId, ct) ?? throw new PortalException("Request not found.", 404);
         if (row.Status != ManpowerRequestStatus.Approved)
             throw new PortalException("Only an approved request can be marked as scheduled.", 409);

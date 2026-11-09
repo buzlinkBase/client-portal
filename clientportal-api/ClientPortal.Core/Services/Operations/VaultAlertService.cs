@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
 using ClientPortal.Core.Abstractions;
-using ClientPortal.Core.Services.Billing;
+using ClientPortal.Core.Services.Common;
 using ClientPortal.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,15 +29,15 @@ public sealed class VaultAlertService(IPortalDb db, IEmailSender email, TimeProv
 
     public async Task<VaultAlertSettingsDto> GetAsync(Actor actor, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
         var row = await db.AgencySettings.FirstOrDefaultAsync(s => s.AgencyId == actor.AgencyId, ct);
         return new VaultAlertSettingsDto(row?.VaultAlertEmails ?? string.Empty);
     }
 
     public async Task<VaultAlertSettingsDto> SaveAsync(Actor actor, VaultAlertSettingsDto request, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
-        var emails = BillingProfileService.SplitEmails(request.Emails);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
+        var emails = EmailList.Split(request.Emails);
         if (emails.Any(e => !e.Contains('@') || e.Length > 254) || emails.Count > 10)
             throw new PortalException("Enter up to 10 valid email addresses, separated by commas.");
 
@@ -65,7 +65,7 @@ public sealed class VaultAlertService(IPortalDb db, IEmailSender email, TimeProv
 
         foreach (var setting in settings)
         {
-            var recipients = BillingProfileService.SplitEmails(setting.VaultAlertEmails);
+            var recipients = EmailList.Split(setting.VaultAlertEmails);
             if (recipients.Count == 0)
                 continue;
 

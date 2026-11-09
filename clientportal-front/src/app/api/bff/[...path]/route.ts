@@ -4,7 +4,6 @@ import { checkRequest, clientIp } from "@/server/request-guard";
 import { withSession } from "@/server/with-session";
 
 /** The only API areas the browser may reach through this proxy. */
-// "invoices" is for an invoice's attachment list; the API refuses client users everything else under it.
 // "live" is the attendance dashboard; its agency-only parts are refused to client users by the API.
 const ALLOWED_AREAS = new Set([
   "users",
@@ -12,16 +11,11 @@ const ALLOWED_AREAS = new Set([
   "sites",
   "dtr",
   "dtr-periods",
-  "portal",
-  "payments",
-  "disputes",
-  "statements",
   "vault",
   "notices",
   "ratings",
   "manpower",
   "notifications",
-  "invoices",
   "live",
 ]);
 const SEGMENT = /^[A-Za-z0-9._~-]+$/;
@@ -39,7 +33,7 @@ async function handle(request: NextRequest, { params }: Context): Promise<NextRe
 
   const apiPath = routeFor((await params).path);
   // The CSV export has its own route: this proxy only speaks JSON.
-  if (!apiPath || apiPath.endsWith(".csv") || apiPath === "statements/print") return NextResponse.json({ error: "Not found." }, { status: 404 });
+  if (!apiPath || apiPath.endsWith(".csv")) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   const body = request.method === "GET" || request.method === "DELETE" ? undefined : await request.text();
   const target = `${apiPath}${request.nextUrl.search}`;

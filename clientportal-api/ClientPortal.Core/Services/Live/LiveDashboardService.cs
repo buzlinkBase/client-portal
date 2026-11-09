@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Security;
-using ClientPortal.Core.Services.Billing;
+using ClientPortal.Core.Services.Common;
 using ClientPortal.Core.Services.Dtr;
 using ClientPortal.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -155,7 +155,7 @@ public sealed class LiveDashboardService(IPortalDb db, INotificationService noti
 
     public async Task<AgencyLiveDto> AgencyAsync(Actor actor, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
         var now = LocalNow();
         var clients = await db.Clients.Where(c => c.AgencyId == actor.AgencyId).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
         var data = await LoadAsync(actor.AgencyId, clients.Keys.ToList(), now, ct);
@@ -175,15 +175,15 @@ public sealed class LiveDashboardService(IPortalDb db, INotificationService noti
 
     public async Task<CoverageAlertSettingsDto> GetAlertSettingsAsync(Actor actor, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
         var row = await db.AgencySettings.FirstOrDefaultAsync(s => s.AgencyId == actor.AgencyId, ct);
         return new CoverageAlertSettingsDto(row?.CoverageAlertEmails ?? string.Empty);
     }
 
     public async Task<CoverageAlertSettingsDto> SaveAlertSettingsAsync(Actor actor, CoverageAlertSettingsDto request, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
-        var emails = BillingProfileService.SplitEmails(request.Emails);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
+        var emails = EmailList.Split(request.Emails);
         if (emails.Any(e => !e.Contains('@') || e.Length > 254) || emails.Count > 10)
             throw new PortalException("Enter up to 10 valid email addresses, separated by commas.");
 
@@ -226,7 +226,7 @@ public sealed class LiveDashboardService(IPortalDb db, INotificationService noti
             }
 
             var setting = await db.AgencySettings.FirstOrDefaultAsync(x => x.AgencyId == agency.Key, ct);
-            var recipients = BillingProfileService.SplitEmails(setting?.CoverageAlertEmails ?? string.Empty);
+            var recipients = EmailList.Split(setting?.CoverageAlertEmails ?? string.Empty);
             if (shortNow.Count > 0 && recipients.Count > 0)
             {
                 var clients = await db.Clients.Where(c => c.AgencyId == agency.Key).ToDictionaryAsync(c => c.Id, c => c.Name, ct);

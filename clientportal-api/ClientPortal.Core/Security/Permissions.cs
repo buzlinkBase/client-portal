@@ -18,13 +18,6 @@ public static class Permissions
     public const string TimeLogsSignoff = "timelogs:signoff";
     public const string TimeLogsExport = "timelogs:export";
 
-    public const string InvoicesView = "invoices:view";
-    public const string InvoicesDownload = "invoices:download";
-    public const string PaymentsView = "payments:view";
-    public const string PaymentsSubmitProof = "payments:submitproof";
-    public const string DisputesView = "disputes:view";
-    public const string DisputesCreate = "disputes:create";
-    public const string ReportsView = "reports:view";
     public const string ManpowerRequest = "manpower:request";
     public const string VaultView = "vault:view";
     public const string RatingsSubmit = "ratings:submit";
@@ -41,13 +34,6 @@ public static class Permissions
         new(TimeLogsReview, PortalModule.TimeLogs, "Review and flag time logs"),
         new(TimeLogsSignoff, PortalModule.TimeLogs, "Sign off verified time logs"),
         new(TimeLogsExport, PortalModule.TimeLogs, "Export time logs"),
-        new(InvoicesView, PortalModule.Invoicing, "View invoices and balances"),
-        new(InvoicesDownload, PortalModule.Invoicing, "Download invoices and DTR summaries"),
-        new(PaymentsView, PortalModule.Payments, "View payment history"),
-        new(PaymentsSubmitProof, PortalModule.Payments, "Upload proof of payment"),
-        new(DisputesView, PortalModule.Disputes, "View billing disputes"),
-        new(DisputesCreate, PortalModule.Disputes, "Raise billing disputes"),
-        new(ReportsView, PortalModule.Reports, "View reports"),
         new(ManpowerRequest, PortalModule.Manpower, "Request extra guards or schedule changes"),
         new(VaultView, PortalModule.DocumentVault, "View and download guard documents"),
         new(RatingsSubmit, PortalModule.Ratings, "Submit service ratings"),
@@ -71,17 +57,13 @@ public static class BuiltInRoles
 {
     public static readonly IReadOnlyList<BuiltInRole> All =
     [
-        new("Client Executive", "Oversight of time logs, billing and reports",
+        new("Client Executive", "Oversight of time logs and service",
         [
             Permissions.UsersView, Permissions.TimeLogsView, Permissions.TimeLogsReview, Permissions.TimeLogsSignoff,
-            Permissions.TimeLogsExport, Permissions.InvoicesView, Permissions.InvoicesDownload, Permissions.PaymentsView,
-            Permissions.DisputesView, Permissions.ReportsView, Permissions.NoticesView, Permissions.RatingsSubmit,
+            Permissions.TimeLogsExport, Permissions.NoticesView, Permissions.RatingsSubmit,
         ]),
-        new("Finance Manager", "Invoices, payments and disputes",
-        [
-            Permissions.InvoicesView, Permissions.InvoicesDownload, Permissions.PaymentsView, Permissions.PaymentsSubmitProof,
-            Permissions.DisputesView, Permissions.DisputesCreate, Permissions.ReportsView, Permissions.TimeLogsView,
-        ]),
+        // Kept because Tenant Service seeds it for every client; its billing permissions were removed with billing.
+        new("Finance Manager", "Views time logs and notices", [Permissions.TimeLogsView, Permissions.NoticesView]),
         new("Site Supervisor", "Reviews time logs of assigned sites",
         [
             Permissions.TimeLogsView, Permissions.TimeLogsReview, Permissions.TimeLogsSignoff, Permissions.TimeLogsExport,

@@ -127,7 +127,7 @@ public class ClientUserAdministrationTests
         dto.RoleIds.Should().Equal(finance);
 
         var login = await f.Auth.AcceptInviteAsync(new AcceptInviteRequest(f.Tenant.LastToken, "Passw0rd!long"), null);
-        login.User.Permissions.Should().Contain(Permissions.InvoicesView).And.NotContain(Permissions.UsersInvite);
+        login.User.Permissions.Should().Contain(Permissions.NoticesView).And.NotContain(Permissions.UsersInvite);
         login.User.Id.Should().Be(dto.Id, "the row the invitation left waiting is the person's row once they arrive");
     }
 
@@ -166,8 +166,8 @@ public class ClientUserAdministrationTests
     {
         var f = new Fixture();
         var (client, _, admin) = await f.NewClientAsync();
-        var invoiceOnly = await f.Roles.CreateAsync(admin, null, new RoleRequest("Invoices", null, [Permissions.InvoicesView]));
-        var delegateRole = await f.Roles.CreateAsync(admin, null, new RoleRequest("Delegate", null, [Permissions.UsersView, Permissions.UsersAssignRoles, Permissions.InvoicesView]));
+        var invoiceOnly = await f.Roles.CreateAsync(admin, null, new RoleRequest("Invoices", null, [Permissions.NoticesView]));
+        var delegateRole = await f.Roles.CreateAsync(admin, null, new RoleRequest("Delegate", null, [Permissions.UsersView, Permissions.UsersAssignRoles, Permissions.NoticesView]));
         var finance = await f.RoleIdAsync(admin, "Finance Manager");
         var target = await f.InviteAndAcceptAsync(admin, "t@lgu.test", invoiceOnly.Id);
         await f.InviteAndAcceptAsync(admin, "d@lgu.test", delegateRole.Id);
@@ -287,9 +287,9 @@ public class ClientUserAdministrationTests
         var act = () => f.Roles.CreateAsync(admin, null, new RoleRequest("Vault", null, [Permissions.VaultView]));
         await act.Should().ThrowAsync<PortalException>();
 
-        await f.Agency.SetModulesAsync(f.AgencyActor, client.Id, new SetModulesRequest(new Dictionary<PortalModule, bool> { [PortalModule.Invoicing] = false }));
+        await f.Agency.SetModulesAsync(f.AgencyActor, client.Id, new SetModulesRequest(new Dictionary<PortalModule, bool> { [PortalModule.NoticeBoard] = false }));
         var login = await f.Auth.LoginAsync(new LoginRequest("admin@LGU.test", "Passw0rd!long"), null);
-        login.User.Permissions.Should().NotContain(Permissions.InvoicesView).And.Contain(Permissions.TimeLogsView);
+        login.User.Permissions.Should().NotContain(Permissions.NoticesView).And.Contain(Permissions.TimeLogsView);
     }
 
     [Fact]
@@ -328,9 +328,9 @@ public class ClientUserAdministrationTests
     {
         var f = new Fixture();
         var (_, _, admin) = await f.NewClientAsync();
-        var role = await f.Roles.CreateAsync(admin, null, new RoleRequest("Viewer", null, [Permissions.InvoicesView]));
-        var updated = await f.Roles.UpdateAsync(admin, null, role.Id, new RoleRequest("Viewer+", "more", [Permissions.InvoicesView, Permissions.PaymentsView]));
-        updated.Permissions.Should().BeEquivalentTo([Permissions.InvoicesView, Permissions.PaymentsView]);
+        var role = await f.Roles.CreateAsync(admin, null, new RoleRequest("Viewer", null, [Permissions.NoticesView]));
+        var updated = await f.Roles.UpdateAsync(admin, null, role.Id, new RoleRequest("Viewer+", "more", [Permissions.NoticesView, Permissions.TimeLogsView]));
+        updated.Permissions.Should().BeEquivalentTo([Permissions.NoticesView, Permissions.TimeLogsView]);
         updated.IsBuiltIn.Should().BeFalse();
 
         var user = await f.Users.InviteAsync(admin, null, new InviteUserRequest("r@lgu.test", "R", [role.Id], null, false));
@@ -353,8 +353,8 @@ public class ClientUserAdministrationTests
 
         var finance = roles.Single(r => r.Name == "Finance Manager");
         finance.IsBuiltIn.Should().BeTrue();
-        finance.Permissions.Should().Contain([Permissions.InvoicesView, Permissions.PaymentsSubmitProof]).And.NotContain(Permissions.UsersInvite);
-        var edit = () => f.Roles.UpdateAsync(admin, null, finance.Id, new RoleRequest("Finance Manager", null, [Permissions.InvoicesView]));
+        finance.Permissions.Should().Contain([Permissions.TimeLogsView, Permissions.NoticesView]).And.NotContain(Permissions.UsersInvite);
+        var edit = () => f.Roles.UpdateAsync(admin, null, finance.Id, new RoleRequest("Finance Manager", null, [Permissions.NoticesView]));
         (await edit.Should().ThrowAsync<PortalException>()).Which.Status.Should().Be(409);
         var delete = () => f.Roles.DeleteAsync(admin, null, finance.Id);
         (await delete.Should().ThrowAsync<PortalException>()).Which.Status.Should().Be(409);
@@ -499,7 +499,7 @@ public class ClientSignInTests
         first.Clients!.Select(c => c.Id).Should().BeEquivalentTo([clientA.Id, clientB.Id]);
         first.User.ClientId.Should().Be(clientA.Id, "the first client by name when none is chosen");
         chosen.User.ClientId.Should().Be(clientB.Id);
-        chosen.User.Permissions.Should().Contain(Permissions.InvoicesView).And.NotContain(Permissions.TimeLogsSignoff);
+        chosen.User.Permissions.Should().Contain(Permissions.NoticesView).And.NotContain(Permissions.TimeLogsSignoff);
         chosen.User.Id.Should().NotBe(first.User.Id, "each client has its own row for the person");
         var notTheirs = () => f.Auth.LoginAsync(new LoginRequest("both@x.test", Password, Guid.NewGuid()), null);
         (await notTheirs.Should().ThrowAsync<PortalException>()).Which.Status.Should().Be(403);

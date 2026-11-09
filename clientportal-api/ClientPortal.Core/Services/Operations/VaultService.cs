@@ -1,7 +1,7 @@
 using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Models;
 using ClientPortal.Core.Security;
-using ClientPortal.Core.Services.Billing;
+using ClientPortal.Core.Services.Common;
 using ClientPortal.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -55,7 +55,7 @@ public sealed class VaultService(IPortalDb db, IFileStore files, IActivityRecord
     {
         if (!actor.IsAgency)
             throw new PortalException("Forbidden.", 403);
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
         var limit = Today().AddDays(Math.Clamp(withinDays, 1, 365));
         var q = db.GuardDocuments.Where(d => d.AgencyId == actor.AgencyId && d.ExpiresOn != null && d.ExpiresOn <= limit);
         if (clientId is { } c) q = q.Where(d => d.ClientId == c);
@@ -64,7 +64,7 @@ public sealed class VaultService(IPortalDb db, IFileStore files, IActivityRecord
 
     public async Task<GuardDocumentDto> UploadAsync(Actor actor, UploadGuardDocumentRequest request, UploadedFile file, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
         var guard = await db.Guards.FirstOrDefaultAsync(g => g.Id == request.GuardId && g.AgencyId == actor.AgencyId, ct) ?? throw new PortalException("Guard not found.", 404);
         var title = (request.Title ?? string.Empty).Trim();
         if (title.Length is 0 or > 200)
@@ -91,7 +91,7 @@ public sealed class VaultService(IPortalDb db, IFileStore files, IActivityRecord
 
     public async Task DeleteAsync(Actor actor, Guid id, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
         var document = await db.GuardDocuments.FirstOrDefaultAsync(d => d.Id == id && d.AgencyId == actor.AgencyId, ct) ?? throw new PortalException("Document not found.", 404);
         db.GuardDocuments.Remove(document);
         activity.Record(document.AgencyId, document.ClientId, actor.UserId, "vault.deleted", "guard-document", document.Title, actorName: actor.Name);
@@ -117,7 +117,7 @@ public sealed class VaultService(IPortalDb db, IFileStore files, IActivityRecord
     {
         if (actor.IsAgency)
         {
-            BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
+            AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
             var q = db.Guards.Where(g => g.AgencyId == actor.AgencyId);
             if (clientId is { } c) q = q.Where(g => g.ClientId == c);
             return (q, clientId ?? Guid.Empty);

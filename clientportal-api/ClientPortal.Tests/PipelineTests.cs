@@ -346,7 +346,7 @@ public class PipelineTests : IClassFixture<PortalFactory>
     {
         (await _http.SendAsync(Get("/api/v1/clients", _factory.AgencyToken()))).StatusCode.Should().Be(HttpStatusCode.OK);
         (await _http.SendAsync(Get("/api/v1/clients", _factory.AgencyToken(role: null, AgencyPermissions.ManageClients)))).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await _http.SendAsync(Get("/api/v1/clients", _factory.AgencyToken(role: null, AgencyPermissions.BillingView)))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await _http.SendAsync(Get("/api/v1/clients", _factory.AgencyToken(role: null, AgencyPermissions.OperationsView)))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await _http.SendAsync(Get("/api/v1/clients", _factory.AgencyToken(role: "Member")))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
@@ -378,7 +378,7 @@ public class PipelineTests : IClassFixture<PortalFactory>
         (await _http.SendAsync(Get($"/api/v1/users?clientId={Guid.NewGuid()}", access))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         // Agency-only areas are closed to a client token.
         (await _http.SendAsync(Get("/api/v1/clients", access))).StatusCode.Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.Unauthorized);
-        (await _http.SendAsync(Get("/api/v1/invoices", access))).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await _http.SendAsync(Get("/api/v1/integration-sources", access))).StatusCode.Should().BeOneOf(HttpStatusCode.Forbidden, HttpStatusCode.Unauthorized);
         _ = clientId;
     }
 

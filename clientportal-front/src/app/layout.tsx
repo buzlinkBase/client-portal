@@ -7,7 +7,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Client Portal",
-  description: "Review time records, invoices and payments.",
+  description: "Review time records and service updates.",
   robots: { index: false, follow: false },
 };
 

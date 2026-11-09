@@ -1,6 +1,24 @@
 using ClientPortal.Core.Abstractions;
 
-namespace ClientPortal.Core.Services.Billing;
+namespace ClientPortal.Core.Services.Common;
+
+public static class AgencyGuard
+{
+    /// <summary>Agency staff must hold the named agency permission. Client users never pass.</summary>
+    public static void RequireAgency(Actor actor, string permission)
+    {
+        if (!actor.AgencyCan(permission))
+            throw new PortalException($"Missing permission '{permission}'.", 403);
+    }
+}
+
+public static class EmailList
+{
+    /// <summary>A comma, semicolon, space or line separated list of addresses, lower-cased, without repeats.</summary>
+    public static IReadOnlyList<string> Split(string? value) =>
+        (value ?? string.Empty).Split([',', ';', '\n', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(e => e.ToLowerInvariant()).Distinct().ToList();
+}
 
 /// <summary>
 /// Accepts only PDF, PNG and JPEG, judged by the file's first bytes rather than its name or the type the browser claims, and caps
@@ -36,4 +54,12 @@ public static class FileGuard
         name = new string(name.Where(c => !char.IsControl(c) && c != '"').ToArray()).Trim();
         return name.Length == 0 ? fallback : name.Length > 200 ? name[..200] : name;
     }
+}
+
+/// <summary>Today as the agency lives it (Philippine time, UTC+8).</summary>
+public static class LocalClock
+{
+    private static readonly TimeSpan Offset = TimeSpan.FromHours(8);
+
+    public static DateOnly Today(TimeProvider clock) => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime + Offset);
 }

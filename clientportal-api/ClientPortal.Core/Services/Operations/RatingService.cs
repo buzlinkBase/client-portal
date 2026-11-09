@@ -1,7 +1,7 @@
 using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Models;
 using ClientPortal.Core.Security;
-using ClientPortal.Core.Services.Billing;
+using ClientPortal.Core.Services.Common;
 using ClientPortal.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -77,7 +77,7 @@ public sealed class RatingService(IPortalDb db, TimeProvider clock) : IRatingSer
 
     public async Task<Scorecard> ScorecardAsync(Actor actor, Guid? clientId, string? fromPeriod, string? toPeriod, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
         var q = db.Ratings.Where(r => r.AgencyId == actor.AgencyId);
         if (clientId is { } c) q = q.Where(r => r.ClientId == c);
         if (!string.IsNullOrEmpty(fromPeriod)) q = q.Where(r => string.Compare(r.Period, fromPeriod) >= 0);

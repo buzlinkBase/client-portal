@@ -121,7 +121,7 @@ public class NotificationTests
         var live = new RecordingLive();
         var service = new NotificationService(f.Db, live, TimeProvider.System);
         var (client, admin, _) = await f.NewClientAsync();
-        var member = f.Member(client, admin, Permissions.InvoicesView, Permissions.NoticesView);
+        var member = f.Member(client, admin, Permissions.ManpowerRequest, Permissions.NoticesView);
         var other = f.Member(client, admin);
         return (f, live, service, client, member, other);
     }
@@ -131,11 +131,11 @@ public class NotificationTests
     {
         var (f, live, service, client, member, _) = await SetUpAsync();
 
-        await service.NotifyClientAsync(f.AgencyId, client.Id, "invoice.issued", "Invoice INV-1 was issued", "Total 100.00", "/invoices/x", Permissions.InvoicesView, Guid.NewGuid());
+        await service.NotifyClientAsync(f.AgencyId, client.Id, "notice.posted", "Notice posted", "Read it", "/notices", Permissions.NoticesView, Guid.NewGuid());
 
         var list = await service.ListAsync(member, 30);
         list.Unread.Should().Be(1);
-        list.Items.Should().ContainSingle().Which.Should().Match<NotificationDto>(n => n.Title == "Invoice INV-1 was issued" && !n.Read && n.Link == "/invoices/x");
+        list.Items.Should().ContainSingle().Which.Should().Match<NotificationDto>(n => n.Title == "Notice posted" && !n.Read && n.Link == "/notices");
         live.Notifications.Should().ContainSingle().Which.ClientId.Should().Be(client.Id);
 
         await service.MarkReadAsync(member, null);
@@ -151,8 +151,8 @@ public class NotificationTests
     public async Task Reading_is_per_person_and_ids_outside_what_you_can_see_are_ignored()
     {
         var (f, _, service, client, member, _) = await SetUpAsync();
-        var otherPerson = new Actor(f.AgencyId, client.Id, Guid.NewGuid(), "Else", false, false, new HashSet<string> { Permissions.InvoicesView });
-        await service.NotifyClientAsync(f.AgencyId, client.Id, "invoice.issued", "One", null, null, Permissions.InvoicesView, null);
+        var otherPerson = new Actor(f.AgencyId, client.Id, Guid.NewGuid(), "Else", false, false, new HashSet<string> { Permissions.NoticesView });
+        await service.NotifyClientAsync(f.AgencyId, client.Id, "notice.posted", "One", null, null, Permissions.NoticesView, null);
         var hidden = await f.Db.Notifications.AddAsync(new PortalNotification
         {
             AgencyId = f.AgencyId, ClientId = client.Id, Type = "x", Title = "Needs more", RequiredPermission = Permissions.RolesManage, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
@@ -171,13 +171,13 @@ public class NotificationTests
     {
         var (f, _, service, client, member, other) = await SetUpAsync();
         var (otherClient, otherAdmin, _) = await f.NewClientAsync("ZZZ");
-        await service.NotifyClientAsync(f.AgencyId, client.Id, "invoice.issued", "Invoice", null, null, Permissions.InvoicesView, null);
-        await service.NotifyClientAsync(f.AgencyId, otherClient.Id, "invoice.issued", "Theirs", null, null, Permissions.InvoicesView, null);
+        await service.NotifyClientAsync(f.AgencyId, client.Id, "notice.posted", "Invoice", null, null, Permissions.NoticesView, null);
+        await service.NotifyClientAsync(f.AgencyId, otherClient.Id, "notice.posted", "Theirs", null, null, Permissions.NoticesView, null);
         await service.NotifyClientAsync(f.AgencyId, client.Id, "notice.posted", "For everyone", null, null, null, null);
 
         (await service.ListAsync(other, 30)).Items.Select(n => n.Title).Should().Equal("For everyone");
         (await service.ListAsync(member, 30)).Items.Select(n => n.Title).Should().BeEquivalentTo("Invoice", "For everyone");
-        var inOther = f.Member(otherClient, otherAdmin, Permissions.InvoicesView);
+        var inOther = f.Member(otherClient, otherAdmin, Permissions.NoticesView);
         (await service.ListAsync(inOther, 30)).Items.Select(n => n.Title).Should().Equal("Theirs");
     }
 
@@ -192,21 +192,6 @@ public class NotificationTests
         live.Fail = true;
         await service.NotifyClientAsync(f.AgencyId, client.Id, "notice.posted", "Still saved", null, null, null, null);
         (await service.ListAsync(member, 30)).Items.Should().ContainSingle().Which.Title.Should().Be("Still saved");
-    }
-
-    [Fact]
-    public async Task Issuing_an_invoice_notifies_the_clients_people()
-    {
-        var f = await new BillingFixture().SetUpAsync();
-
-        var invoice = await f.IssuedInvoiceAsync();
-
-        var row = await f.Db.Notifications.SingleAsync();
-        row.ClientId.Should().Be(f.Client.Id);
-        row.Type.Should().Be("invoice.issued");
-        row.RequiredPermission.Should().Be(Permissions.InvoicesView);
-        row.Link.Should().Be($"/invoices/{invoice.Summary.Id}");
-        f.Live.Notifications.Should().ContainSingle();
     }
 
     [Fact]
@@ -681,7 +666,7 @@ public class ClientSwitchAnnouncementTests
         var agency = new AgencyClientService(f.Db, f.Tenant, f.Cache, new ActivityRecorder(f.Db, TimeProvider.System), TimeProvider.System, live);
         var (client, _, _) = await f.NewClientAsync();
 
-        await agency.SetModulesAsync(f.AgencyActor, client.Id, new SetModulesRequest(new Dictionary<PortalModule, bool> { [PortalModule.Invoicing] = false }));
+        await agency.SetModulesAsync(f.AgencyActor, client.Id, new SetModulesRequest(new Dictionary<PortalModule, bool> { [PortalModule.NoticeBoard] = false }));
 
         live.AccessChanges.Should().ContainSingle().Which.Should().Be((client.Id, "modules-changed"));
     }
@@ -694,9 +679,9 @@ public class ClientSwitchAnnouncementTests
         var agency = new AgencyClientService(f.Db, f.Tenant, f.Cache, new ActivityRecorder(f.Db, TimeProvider.System), TimeProvider.System, live);
         var (client, _, _) = await f.NewClientAsync();
 
-        var modules = await agency.SetModulesAsync(f.AgencyActor, client.Id, new SetModulesRequest(new Dictionary<PortalModule, bool> { [PortalModule.Invoicing] = false }));
+        var modules = await agency.SetModulesAsync(f.AgencyActor, client.Id, new SetModulesRequest(new Dictionary<PortalModule, bool> { [PortalModule.NoticeBoard] = false }));
 
-        modules[PortalModule.Invoicing].Should().BeFalse();
+        modules[PortalModule.NoticeBoard].Should().BeFalse();
     }
 
     [Fact]
