@@ -200,10 +200,10 @@ export const LIVE_KEY = ["live"] as const;
  * Today's attendance. The live line refreshes it the moment punches arrive; the minute poll keeps shift phases (not yet in, absent)
  * moving when nothing is punched, and is the fallback when live updates are off.
  */
-export const useLiveToday = (siteId: string | undefined) =>
+export const useLiveToday = (siteId: string | undefined, date?: string) =>
   useQuery({
-    queryKey: [...LIVE_KEY, "today", siteId],
-    queryFn: () => bff<LiveToday>(`live/today${toQuery({ siteId })}`),
+    queryKey: [...LIVE_KEY, "today", siteId, date],
+    queryFn: () => bff<LiveToday>(`live/today${toQuery({ siteId, date })}`),
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
     placeholderData: (previous) => previous,

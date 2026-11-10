@@ -1,8 +1,8 @@
 "use client";
 
 import { ClockCircleOutlined } from "@ant-design/icons";
-import { Alert, Collapse, Empty, Progress, Segmented, Select, Skeleton, Table, Tag } from "antd";
-import dayjs from "dayjs";
+import { Alert, Collapse, DatePicker, Empty, Progress, Segmented, Select, Skeleton, Table, Tag } from "antd";
+import dayjs, { type Dayjs } from "dayjs";
 import { useState } from "react";
 import { Card, Tile } from "@/components/blocks";
 import { LazySection } from "@/components/lazy-section";
@@ -78,7 +78,10 @@ function TrendCard({ siteId }: { siteId: string | undefined }) {
 export function DashboardView({ me }: { me: SessionUser }) {
   const [siteId, setSiteId] = useState<string | undefined>();
   const sites = useSites();
-  const today = useLiveToday(siteId);
+  const [date, setDate] = useState<Dayjs>(() => dayjs());
+  const isToday = date.isSame(dayjs(), "day");
+  // Today is left to the server (which also keeps it live); another day is asked for by its date.
+  const today = useLiveToday(siteId, isToday ? undefined : date.format("YYYY-MM-DD"));
 
   const data = today.data;
   const tiles = data?.tiles;
@@ -119,7 +122,7 @@ export function DashboardView({ me }: { me: SessionUser }) {
           <div className="mr-auto">
             <h1 className="m-0 text-xl font-semibold">Welcome, {me.fullName}</h1>
             <div className="text-sm text-gray-500">
-              <ClockCircleOutlined /> {data ? `Today, ${dayjs(data.date).format("dddd, MMM D")} · as of ${time(data.asOf)}` : "Loading today…"}
+              <ClockCircleOutlined /> {data ? `${isToday ? "Today, " : ""}${dayjs(data.date).format("dddd, MMM D, YYYY")}${isToday ? ` · as of ${time(data.asOf)}` : ""}` : "Loading today…"}
             </div>
             <div className="mt-1 text-xs text-gray-500">
               <Tag color="gold" className="mr-1">
@@ -128,6 +131,14 @@ export function DashboardView({ me }: { me: SessionUser }) {
               Live figures come from punches as they happen. They become final once your agency posts the time logs, after schedules and adjustments.
             </div>
           </div>
+          <DatePicker
+            allowClear={false}
+            className="w-full sm:w-44"
+            value={date}
+            onChange={(value) => setDate(value ?? dayjs())}
+            format="MMM D, YYYY"
+            aria-label="Date"
+          />
           <Select
             allowClear
             placeholder="All sites"
@@ -144,8 +155,8 @@ export function DashboardView({ me }: { me: SessionUser }) {
             className="mb-4"
             type="info"
             showIcon
-            title="No shifts are planned for today yet."
-            description="The required headcount appears here once your security agency sends today's manning. Punches still show in the live log."
+            title={isToday ? "No shifts are planned for today yet." : "No shifts are planned for this day."}
+            description="The required headcount appears here once your security agency sends the manning. Punches still show in the live log."
           />
         ) : null}
 
