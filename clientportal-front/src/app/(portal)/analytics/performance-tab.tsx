@@ -67,10 +67,10 @@ function CoverageSection({ filters }: { filters: AnalyticsFilters }) {
       ) : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <RateTile label="Posts filled" rate={data.fillRate} previous={data.previousFillRate} goodWhen="up" />
-            <Tile label="Guard-shifts required" value={data.required} />
+            <RateTile href={timeLogsLink(filters)} label="Posts filled" rate={data.fillRate} previous={data.previousFillRate} goodWhen="up" />
+            <Tile href={timeLogsLink(filters)} label="Guard-shifts required" value={data.required} />
             <Tile label="Filled" value={data.filled} />
-            <Tile label="Short-staffed shifts" value={data.shortShifts} tone={data.shortShifts > 0 ? "bad" : "good"} />
+            <Tile href={timeLogsLink(filters)} label="Short-staffed shifts" value={data.shortShifts} tone={data.shortShifts > 0 ? "bad" : "good"} />
           </div>
           <SeriesChart series={COVERAGE} points={points} label="Guards required and filled per day" />
           <SiteCoverageTable sites={data.sites} filters={filters} />
@@ -131,11 +131,11 @@ function PunctualitySection({ filters }: { filters: AnalyticsFilters }) {
   return (
     <Card title="Punctuality and attendance">
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <RateTile label="On time" rate={data.onTimeRate} previous={data.previousOnTimeRate} goodWhen="up" />
-        <RateTile label="Absence rate" rate={data.absenceRate} previous={data.previousAbsenceRate} goodWhen="down" />
-        <Tile label="Days worked" value={data.worked} />
+        <RateTile href={timeLogsLink(filters)} label="On time" rate={data.onTimeRate} previous={data.previousOnTimeRate} goodWhen="up" />
+        <RateTile href={timeLogsLink(filters)} label="Absence rate" rate={data.absenceRate} previous={data.previousAbsenceRate} goodWhen="down" />
+        <Tile href={timeLogsLink(filters)} label="Days worked" value={data.worked} />
         <Tile label="Average lateness" value={data.averageLateMinutes === null ? "—" : `${data.averageLateMinutes} min`} />
-        <Tile label="Days with undertime" value={data.undertimeDays} tone={data.undertimeDays > 0 ? "warn" : undefined} />
+        <Tile href={timeLogsLink(filters)} label="Days with undertime" value={data.undertimeDays} tone={data.undertimeDays > 0 ? "warn" : undefined} />
       </div>
       {points.length === 0 ? (
         <Empty description="No days worked in this range." />
@@ -221,7 +221,7 @@ function ComplianceSection({ filters }: { filters: AnalyticsFilters }) {
             value={data.previousFindingsPer100 === null ? "—" : String(data.previousFindingsPer100)}
             note={findingsChange === null || findingsChange === 0 ? undefined : { text: `${findingsChange > 0 ? "▲" : "▼"} ${Math.abs(findingsChange).toFixed(1)}`, good: findingsChange < 0 }}
           />
-          <p className="m-0 text-xs text-gray-500">Missing punches, duplicate punches, unapproved overtime, lateness and undertime the checks flagged.</p>
+          <p className="m-0 text-xs text-gray-500">Missing punches, unapproved overtime, lateness and undertime the checks flagged.</p>
         </Measure>
         <Measure title="Your ratings" empty={data.ratings === 0} emptyText="No ratings for these months." link="/ratings">
           <Line label="Average" value={data.averageRating === null ? "—" : `${data.averageRating.toFixed(2)} / 5`} />

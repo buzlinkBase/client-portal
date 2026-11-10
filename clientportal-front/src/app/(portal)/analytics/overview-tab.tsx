@@ -21,7 +21,6 @@ import { failure, guardLink, span, timeLogsLink } from "./analytics-shared";
 export const ANOMALY_LABEL: Record<string, string> = {
   MissingTimeOut: "Missing time-out",
   MissingTimeIn: "Missing time-in",
-  DuplicatePunch: "Duplicate punch",
   UnapprovedOvertime: "Unapproved OT",
   Tardiness: "Late",
   Undertime: "Undertime",
@@ -82,12 +81,12 @@ function SummarySection({ filters, onShowLonger }: { filters: AnalyticsFilters; 
   return (
     <Card title={span(data.from, data.to)} extra={<span className="text-xs text-gray-500">Compared with {span(data.previousFrom, data.previousTo)}</span>}>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <CompareTile label="Day records" value={data.current.records} previous={data.previous.records} goodWhen="up" />
-        <CompareTile label="Regular hrs" value={data.current.regularHours} previous={data.previous.regularHours} goodWhen="up" decimals={1} />
-        <CompareTile label="Overtime hrs" value={data.current.overtimeHours} previous={data.previous.overtimeHours} goodWhen="down" decimals={1} />
-        <CompareTile label="Late days" value={data.current.late} previous={data.previous.late} goodWhen="down" />
-        <CompareTile label="Absences" value={data.current.absent} previous={data.previous.absent} goodWhen="down" />
-        <CompareTile label="Flagged by checks" value={data.current.anomalies} previous={data.previous.anomalies} goodWhen="down" />
+        <CompareTile href={timeLogsLink(filters)} label="Day records" value={data.current.records} previous={data.previous.records} goodWhen="up" />
+        <CompareTile href={timeLogsLink(filters)} label="Regular hrs" value={data.current.regularHours} previous={data.previous.regularHours} goodWhen="up" decimals={1} />
+        <CompareTile href={timeLogsLink(filters)} label="Overtime hrs" value={data.current.overtimeHours} previous={data.previous.overtimeHours} goodWhen="down" decimals={1} />
+        <CompareTile href={timeLogsLink(filters)} label="Late days" value={data.current.late} previous={data.previous.late} goodWhen="down" />
+        <CompareTile href={timeLogsLink(filters)} label="Absences" value={data.current.absent} previous={data.previous.absent} goodWhen="down" />
+        <CompareTile href={timeLogsLink(filters, { anomalous: "true" })} label="Flagged by checks" value={data.current.anomalies} previous={data.previous.anomalies} goodWhen="down" />
       </div>
       {data.current.records === 0 ? (
         <Empty className="mt-4" description="No time logs in this range yet. They appear once the agency processes the guards' punches.">
@@ -157,7 +156,7 @@ function BreakdownSection({ filters }: { filters: AnalyticsFilters }) {
             {data.anomalies.map((a) => (
               <div key={a.key}>
                 <div className="flex justify-between text-sm">
-                  <span>{ANOMALY_LABEL[a.key] ?? a.key}</span>
+                  <Link href={timeLogsLink(filters, { anomalous: "true" })}>{ANOMALY_LABEL[a.key] ?? a.key}</Link>
                   <span className="font-medium">{a.count}</span>
                 </div>
                 <Progress percent={Math.round((a.count / max) * 100)} showInfo={false} size="small" strokeColor="#f59e0b" />

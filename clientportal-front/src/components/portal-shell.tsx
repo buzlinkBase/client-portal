@@ -114,11 +114,15 @@ export function PortalShell({
     }
   }
 
-  useLiveConnection({
-    onAccessChanged: () => void revalidate(),
-    onNotification: () => void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }),
-    onAttendance: () => void queryClient.invalidateQueries({ queryKey: LIVE_KEY }),
-  });
+  // Live updates are opt-in (NEXT_PUBLIC_PORTAL_LIVE=1). By default nothing refreshes by itself: people use the Refresh buttons.
+  useLiveConnection(
+    {
+      onAccessChanged: () => void revalidate(),
+      onNotification: () => void queryClient.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }),
+      onAttendance: () => void queryClient.invalidateQueries({ queryKey: LIVE_KEY }),
+    },
+    process.env.NEXT_PUBLIC_PORTAL_LIVE === "1",
+  );
 
   // Someone invited to several clients works in one at a time; picking another reloads the page for it.
   async function switchClient(clientId: string) {
@@ -319,7 +323,7 @@ export function PortalShell({
     // a page has on it.
     <Layout className="min-h-dvh">
       {/* From the lg breakpoint up the sidebar is always there; below it the same menu opens as a drawer from the top bar's menu button. */}
-      <Sider theme="light" width={236} className="sticky top-0 h-dvh overflow-hidden border-r border-gray-100 max-lg:hidden!">
+      <Sider theme="light" width={236} className="sticky top-0 h-dvh overflow-hidden [&>.ant-layout-sider-children]:h-full border-r border-gray-100 max-lg:hidden!">
         {navColumn}
       </Sider>
       <Drawer placement="left" size={290} open={navOpen} onClose={() => setNavOpen(false)} rootClassName="lg:hidden!" classNames={{ body: "p-0!" }}>

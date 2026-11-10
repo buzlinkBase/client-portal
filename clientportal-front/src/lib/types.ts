@@ -21,6 +21,8 @@ export interface AuthResult {
   refreshExpiresAt: string;
   user: SessionUser;
   clients?: ClientChoice[] | null;
+  /** A refresh that got new tokens but could not check access because a platform service was down: keep the user already held. */
+  degraded?: boolean;
 }
 
 /** What the accept-invitation page shows before asking for anything. */
@@ -114,12 +116,15 @@ export interface DtrRow {
   leaveType: string | null;
   deploymentRole: string | null;
   eventTag: string | null;
+  /** False for a day the agency has not posted yet (shown only when the agency allows it). It may still change. */
+  isFinal: boolean;
 }
 
 export interface DtrPage {
   rows: DtrRow[];
   total: number;
-  totals: { regular: number; overtime: number; nightDiff: number; holiday: number; records: number; anomalies: number };
+  /** Hours and counts are of posted days only; `nonFinalRecords` counts the days shown that are not posted yet. */
+  totals: { regular: number; overtime: number; nightDiff: number; holiday: number; records: number; anomalies: number; nonFinalRecords: number };
 }
 
 export interface HeadcountRow {
@@ -145,6 +150,32 @@ export interface DtrPeriod {
   verifiedAt: string;
   signedOffBy: string | null;
   signedOffAt: string | null;
+  /** The agency requires the client's sign-off before this period can be billed. */
+  signOffRequired: boolean;
+  /** Billable and exportable now: signed off, or verified where sign-off is not required. */
+  released: boolean;
+}
+
+export interface PeriodGuardLine {
+  guardCode: string;
+  guardName: string;
+  daysWorked: number;
+  daysAbsent: number;
+  regularHours: number;
+  overtimeHours: number;
+  nightDiffHours: number;
+  holidayHours: number;
+  lateMinutes: number;
+  anomalies: number;
+}
+
+/** A period's hours per guard, for reading on screen. */
+export interface PeriodSummary {
+  period: DtrPeriod;
+  clientName: string;
+  siteName: string | null;
+  guards: PeriodGuardLine[];
+  totals: { regular: number; overtime: number; nightDiff: number; holiday: number; records: number; anomalies: number };
 }
 
 export interface DtrFilters {
@@ -316,6 +347,16 @@ export interface LivePunch {
   device: string | null;
 }
 
+/** A guard deployed to a post with no shift planned for the day: on a rest day. */
+export interface LiveRestDay {
+  guardId: string;
+  guardName: string;
+  postId: string;
+  postName: string;
+  siteName: string;
+  role: string;
+}
+
 export interface LiveToday {
   clientId: string;
   date: string;
@@ -326,6 +367,7 @@ export interface LiveToday {
   bySiteShift: LiveSiteShift[];
   shifts: LiveShift[];
   missing: LiveMissing[];
+  restDay: LiveRestDay[];
   log: LivePunch[];
 }
 

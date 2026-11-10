@@ -13,6 +13,7 @@ import type {
   DtrFlag,
   DtrPage,
   DtrPeriod,
+  PeriodSummary,
   HeadcountRow,
   LiveToday,
   LiveTrends,
@@ -123,7 +124,11 @@ export const usePosting = (range: { from: string; to: string }) =>
 
 export const usePeriods = () => useQuery({ queryKey: ["dtr-periods"], queryFn: () => bff<DtrPeriod[]>("dtr-periods") });
 
-export const useSignOff = () => useAction((id: string) => bff<DtrPeriod>(`dtr-periods/${id}/sign-off`, { method: "POST" }), [["dtr-periods"], ["dtr"]]);
+/** A period's hours per guard; asked for only while one is open. */
+export const usePeriodSummary = (id: string | null) =>
+  useQuery({ queryKey: ["dtr-period-summary", id], queryFn: () => bff<PeriodSummary>(`dtr-periods/${id}/summary`), enabled: !!id });
+
+export const useSignOff = () => useAction((id: string) => bff<DtrPeriod>(`dtr-periods/${id}/sign-off`, { method: "POST" }), [["dtr-periods"], ["dtr"], ["dtr-period-summary"]]);
 
 export const useAddFlag = () =>
   useAction((v: { id: string; comment: string }) => bff<DtrFlag>(`dtr/${v.id}/flags`, { method: "POST", json: { comment: v.comment } }), [["dtr"]]);
@@ -204,8 +209,6 @@ export const useLiveToday = (siteId: string | undefined, date?: string) =>
   useQuery({
     queryKey: [...LIVE_KEY, "today", siteId, date],
     queryFn: () => bff<LiveToday>(`live/today${toQuery({ siteId, date })}`),
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
     placeholderData: (previous) => previous,
   });
 
@@ -225,8 +228,6 @@ export const useNotifications = () =>
   useQuery({
     queryKey: NOTIFICATIONS_KEY,
     queryFn: () => bff<NotificationList>("notifications?take=20"),
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
   });
 
 /** The notification page's list: the newest 100, the most the server returns. It shares the bell's key prefix so reads and live pushes refresh it. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircleOutlined, ClearOutlined, DownloadOutlined, FilePdfOutlined, FlagOutlined, SearchOutlined, WarningOutlined } from "@ant-design/icons";
+import { CheckCircleOutlined, ClearOutlined, DownloadOutlined, EyeOutlined, FilePdfOutlined, FlagOutlined, SearchOutlined, WarningOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Checkbox, Empty, Input, Modal, Segmented, Select, Table, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useSearchParams } from "next/navigation";
@@ -10,6 +10,7 @@ import { useAddFlag, useDtr, useHeadcount, usePeriods, useSignOff, useSites } fr
 import type { DtrPeriod, DtrRow, DtrStatus, SessionUser } from "@/lib/types";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
 import { PostingNotice } from "@/components/posting-notice";
+import { PeriodSummaryModal, periodSummaryPdfUrl } from "@/components/period-summary-modal";
 
 const DATE = "YYYY-MM-DD";
 const PAGE_SIZE = 50;
@@ -17,7 +18,6 @@ const PAGE_SIZE = 50;
 const ANOMALY_LABEL: Record<string, string> = {
   MissingTimeOut: "Missing time-out",
   MissingTimeIn: "Missing time-in",
-  DuplicatePunch: "Duplicate punch",
   UnapprovedOvertime: "Unapproved OT",
   Tardiness: "Late",
   Undertime: "Undertime",
@@ -115,6 +115,8 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
   const [page, setPage] = useState(1);
   const [flagging, setFlagging] = useState<DtrRow | null>(null);
   const [comment, setComment] = useState("");
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const preset = matchPreset(range);
   const filtered = !!siteId || !!guardText || !!shiftText || !!status || flaggedOnly || anomalousOnly;
@@ -144,6 +146,8 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
 
   const short = useMemo(() => (headcount.data ?? []).filter((h) => h.status === "Short"), [headcount.data]);
   const awaiting = useMemo(() => (periods.data ?? []).filter((p) => p.status === "Verified"), [periods.data]);
+  // Looked up from the list, so the open summary follows a sign-off as it happens.
+  const viewing = useMemo(() => (periods.data ?? []).find((p) => p.id === viewingId) ?? null, [periods.data, viewingId]);
   const canSignOff = can(me, P.timeLogsSignoff);
   const canReview = can(me, P.timeLogsReview);
 
@@ -187,6 +191,29 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
     ...(rowFilters.flagged ? { flagged: rowFilters.flagged } : {}),
     ...(rowFilters.anomalous ? { anomalous: rowFilters.anomalous } : {}),
   })}`;
+  /** Downloads through the app so a refusal (a period that is not released yet) shows as a message, not as a page of JSON. */
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const response = await fetch(exportUrl);
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error ?? "The export failed.");
+      }
+      const blob = await response.blob();
+      const named = /filename="?([^";]+)"?/i.exec(response.headers.get("content-disposition") ?? "")?.[1];
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = named ?? "time-logs.csv";
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const headcountExportUrl = `/api/export/headcount?${new URLSearchParams({ from, to, ...(siteId ? { siteId } : {}) })}`;
   const rangeText =range[0].isSame(range[1], "day") ? range[0].format("MMM D, YYYY") : `${range[0].format("MMM D")} – ${range[1].format("MMM D, YYYY")}`;
 
@@ -197,11 +224,15 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           key={p.id}
           type="info"
           showIcon
-          title={`Time logs from ${p.from} to ${p.to} were verified by ${p.verifiedBy} and are waiting for your sign-off.`}
+          title={
+            p.signOffRequired
+              ? `Time logs from ${p.from} to ${p.to} were verified by ${p.verifiedBy} and are waiting for your sign-off. They can be billed once you sign off.`
+              : `Time logs from ${p.from} to ${p.to} were verified by ${p.verifiedBy}. Please review them and sign off if they are correct; billing does not wait for your sign-off.`
+          }
           action={
             <div className="flex flex-wrap gap-2">
-              <Button size="small" icon={<FilePdfOutlined />} href={summaryUrl(p)} target="_blank" rel="noopener noreferrer">
-                Summary
+              <Button size="small" icon={<EyeOutlined />} onClick={() => setViewingId(p.id)}>
+                View summary
               </Button>
               {canSignOff ? (
                 <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => confirmSignOff(p)}>
@@ -236,7 +267,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
               <Button icon={<DownloadOutlined />} href={headcountExportUrl}>
                 Export headcount
               </Button>
-              <Button icon={<DownloadOutlined />} href={exportUrl}>
+              <Button icon={<DownloadOutlined />} loading={exporting} onClick={exportCsv} title="Exports cover periods your agency has verified, or that you have signed off.">
                 Export CSV
               </Button>
             </div>
@@ -339,6 +370,12 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           <Stat label="Holiday hrs" value={logs.data?.totals.holiday} />
           <Stat label="Flagged by checks" value={logs.data?.totals.anomalies} warn={(logs.data?.totals.anomalies ?? 0) > 0} />
         </div>
+        {(logs.data?.totals.nonFinalRecords ?? 0) > 0 ? (
+          <div className="-mt-2 mb-4 text-xs text-gray-500">
+            Totals count posted days only. {logs.data?.totals.nonFinalRecords} day{logs.data?.totals.nonFinalRecords === 1 ? " below is" : "s below are"} not
+            final yet, are not in these totals and may still change.
+          </div>
+        ) : null}
 
         <div className="mb-2 text-sm text-gray-500">
           {logs.data ? `${logs.data.total} time log${logs.data.total === 1 ? "" : "s"}` : "Loading…"} · {rangeText}
@@ -351,8 +388,10 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           loading={logs.isLoading || logs.isFetching}
           dataSource={logs.data?.rows ?? []}
           scroll={{ x: "max-content" }}
-          className="[&_.row-bad>td]:bg-red-500/10! [&_.row-warn>td]:bg-amber-500/10!"
-          rowClassName={(r) => (r.absent || r.anomalies.some((a) => a.blocking) ? "row-bad" : r.anomalies.length > 0 ? "row-warn" : "")}
+          className="[&_.row-bad>td]:bg-red-500/10! [&_.row-warn>td]:bg-amber-500/10! [&_.row-draft>td]:text-gray-500!"
+          rowClassName={(r) =>
+            !r.isFinal ? "row-draft" : r.absent || r.anomalies.some((a) => a.blocking) ? "row-bad" : r.anomalies.length > 0 ? "row-warn" : ""
+          }
           pagination={{ current: page, pageSize: PAGE_SIZE, total: logs.data?.total ?? 0, showSizeChanger: false, hideOnSinglePage: true, onChange: setPage }}
           locale={{
             emptyText: (
@@ -428,9 +467,15 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
               title: "Review",
               render: (_, r) => (
                 <div className="flex flex-wrap items-center gap-1">
-                  <Tag color={STATUS_COLOR[r.status]} className="m-0">
-                    {STATUS_LABEL[r.status]}
-                  </Tag>
+                  {r.isFinal ? (
+                    <Tag color={STATUS_COLOR[r.status]} className="m-0">
+                      {STATUS_LABEL[r.status]}
+                    </Tag>
+                  ) : (
+                    <Tag color="gold" title="Your agency has not posted this day yet, so it may still change." className="m-0">
+                      Not final
+                    </Tag>
+                  )}
                   {r.anomalies.map((a) => (
                     <Tag key={a.type} color={a.blocking ? "red" : "orange"} title={a.detail ?? undefined} className="m-0">
                       {ANOMALY_LABEL[a.type] ?? a.type}
@@ -449,7 +494,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
               align: "right",
               fixed: "right",
               render: (_, r) =>
-                canReview && r.status !== "SignedOff" ? (
+                canReview && r.isFinal && r.status !== "SignedOff" ? (
                   <Button size="small" icon={<FlagOutlined />} onClick={() => setFlagging(r)}>
                     Comment
                   </Button>
@@ -462,7 +507,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
       {(periods.data?.length ?? 0) > 0 ? (
         <div className="rounded-xl bg-white p-4 sm:p-6">
           <h2 className="m-0 mb-1 text-base font-semibold">Verified periods</h2>
-          <p className="mt-0 mb-3 text-sm text-gray-500">Each period&apos;s hours per guard, ready to print or attach to billing.</p>
+          <p className="mt-0 mb-3 text-sm text-gray-500">Each period&apos;s days and hours per guard. You can print or save it once it is signed off, or verified where your sign-off is optional.</p>
           <Table<DtrPeriod>
             rowKey="id"
             size="small"
@@ -474,7 +519,13 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
               {
                 title: "Status",
                 render: (_, p) =>
-                  p.status === "SignedOff" ? <Tag color="green">Signed off by {p.signedOffBy}</Tag> : <Tag color="blue">Waiting for sign-off</Tag>,
+                  p.status === "SignedOff" ? (
+                    <Tag color="green">Signed off by {p.signedOffBy}</Tag>
+                  ) : p.signOffRequired ? (
+                    <Tag color="blue">Waiting for sign-off</Tag>
+                  ) : (
+                    <Tag color="blue">Verified · your sign-off is optional</Tag>
+                  ),
               },
               { title: "Verified by", render: (_, p) => `${p.verifiedBy} · ${dayjs(p.verifiedAt).format("MMM D, YYYY")}` },
               {
@@ -482,15 +533,24 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
                 align: "right",
                 fixed: "right",
                 render: (_, p) => (
-                  <Button size="small" icon={<FilePdfOutlined />} href={summaryUrl(p)} target="_blank" rel="noopener noreferrer">
-                    Summary
-                  </Button>
+                  <div className="flex justify-end gap-2">
+                    <Button size="small" icon={<EyeOutlined />} onClick={() => setViewingId(p.id)}>
+                      View summary
+                    </Button>
+                    {p.released ? (
+                      <Button size="small" icon={<FilePdfOutlined />} href={periodSummaryPdfUrl(p)} target="_blank" rel="noopener noreferrer">
+                        Print / PDF
+                      </Button>
+                    ) : null}
+                  </div>
                 ),
               },
             ]}
           />
         </div>
       ) : null}
+
+      <PeriodSummaryModal period={viewing} onClose={() => setViewingId(null)} />
 
       <Modal
         title={flagging ? `Comment on ${flagging.guardName} — ${flagging.workDate}` : ""}
@@ -515,9 +575,6 @@ function linkedRange(from: string | null, to: string | null): [Dayjs, Dayjs] {
   const end = to && iso.test(to) ? dayjs(to) : null;
   return start?.isValid() && end?.isValid() && !end.isBefore(start) ? [start, end] : [dayjs().subtract(6, "day"), dayjs()];
 }
-
-/** A period's printable summary; it opens in a new tab like every other printout. */
-const summaryUrl = (p: DtrPeriod) => `/api/download/dtr-periods/${p.id}/summary.pdf`;
 
 function Stat({ label, value, warn }: { label: string; value?: number; warn?: boolean }) {
   const muted = value === undefined || value === 0;

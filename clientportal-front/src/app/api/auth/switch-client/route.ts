@@ -3,7 +3,7 @@ import { ApiError } from "@/server/api-client";
 import { errorResponse } from "@/server/auth-routes";
 import { checkRequest } from "@/server/request-guard";
 import { CLIENT_PREFERENCE_COOKIE, SESSION_COOKIE, clearedCookie, clientPreferenceOptions, cookieOptions, openSession, sealSession } from "@/server/session";
-import { refresh } from "@/server/with-session";
+import { UncheckedRefresh, refresh } from "@/server/with-session";
 
 /**
  * Moves a signed-in person who belongs to several clients to another one. Only a client already in their session is accepted;
@@ -35,6 +35,13 @@ export async function POST(request: NextRequest) {
     response.cookies.set(CLIENT_PREFERENCE_COOKIE, next.user.clientId, clientPreferenceOptions());
     return response;
   } catch (error) {
+    // A platform service was down, so the switch could not be checked: they stay where they are and keep the new tokens, rather than
+    // losing the session or being told a switch happened.
+    if (error instanceof UncheckedRefresh) {
+      const unavailable = NextResponse.json({ error: "Switching client is unavailable right now. Please try again in a moment." }, { status: 503 });
+      unavailable.cookies.set(SESSION_COOKIE, await sealSession(error.session), cookieOptions((error.session.refreshExpiresAt - Date.now()) / 1000));
+      return unavailable;
+    }
     const response = errorResponse(error);
     if (error instanceof ApiError && error.status === 401) response.cookies.set(SESSION_COOKIE, "", clearedCookie());
     return response;

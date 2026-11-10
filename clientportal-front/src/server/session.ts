@@ -33,6 +33,20 @@ export function sessionFrom(result: AuthResult): Session {
   };
 }
 
+/**
+ * A refresh the API could not check access for (a platform service was down): the tokens are new, but who the person is and what they
+ * may do is what the session already held. Every API request is checked afresh anyway, so this only keeps them signed in through an outage.
+ */
+export function sessionWithNewTokens(session: Session, result: AuthResult): Session {
+  return {
+    ...session,
+    accessToken: result.accessToken,
+    accessExpiresAt: Date.parse(result.expiresAt),
+    refreshToken: result.refreshToken,
+    refreshExpiresAt: Date.parse(result.refreshExpiresAt),
+  };
+}
+
 export function sealSession(session: Session): Promise<string> {
   return new EncryptJWT({ session })
     .setProtectedHeader({ alg: "dir", enc: "A256GCM" })

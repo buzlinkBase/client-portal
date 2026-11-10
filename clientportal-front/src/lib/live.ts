@@ -33,13 +33,14 @@ const fetchTicket = () => request<TicketAnswer>("/api/live/ticket", { method: "P
  * If live updates are off on the server, or the hub can't be reached, nothing changes for the person: the pages work the same, just without
  * the instant updates (the bell polls instead), and the line is tried again a little later.
  */
-export function useLiveConnection(handlers: LiveHandlers) {
+export function useLiveConnection(handlers: LiveHandlers, enabled = true) {
   const latest = useRef(handlers);
   useEffect(() => {
     latest.current = handlers;
   });
 
   useEffect(() => {
+    if (!enabled) return;
     let stopped = false;
     let connection: HubConnection | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -102,5 +103,5 @@ export function useLiveConnection(handlers: LiveHandlers) {
       if (retry) clearTimeout(retry);
       void connection?.stop();
     };
-  }, []);
+  }, [enabled]);
 }

@@ -26,9 +26,12 @@ public sealed record LiveMissingDto(Guid GuardId, string GuardName, Guid PostId,
 
 public sealed record LivePunchDto(Guid Id, DateTime At, string GuardName, string SiteName, string? PostName, string Source, string? Device);
 
+/// <summary>A guard deployed to a post that has no shift planned for the day: on a rest day.</summary>
+public sealed record LiveRestDayDto(Guid GuardId, string GuardName, Guid PostId, string PostName, string SiteName, string Role);
+
 public sealed record LiveTodayDto(
     Guid ClientId, DateOnly Date, DateTime AsOf, bool HasPlan, LiveTilesDto Tiles, IReadOnlyList<LiveSiteShiftDto> BySiteShift, IReadOnlyList<LiveShiftDto> Shifts,
-    IReadOnlyList<LiveMissingDto> Missing, IReadOnlyList<LivePunchDto> Log);
+    IReadOnlyList<LiveMissingDto> Missing, IReadOnlyList<LivePunchDto> Log, IReadOnlyList<LiveRestDayDto> RestDay);
 
 public sealed record TrendPointDto(
     DateOnly Date, int Required, int Present, int Absent, int Late, decimal UndertimeHours, decimal OvertimeHours, decimal? AttendanceRate, bool FromTimeLogs);
@@ -99,7 +102,48 @@ public sealed class LiveDashboardService(IPortalDb db, INotificationService noti
             .Select(p => new LivePunchDto(p.Id, p.At, names.Guard(p.GuardId), names.Site(p.SiteId), p.PostId is { } id ? names.Post(id) : null, p.Source, p.Device))
             .ToList();
 
-        return new LiveTodayDto(clientId, DateOnly.FromDateTime(now), now, data.Shifts.Count > 0, Tiles(snapshot), bySiteShift, shifts, missing, log);
+        var restDay = await RestDayAsync(actor.AgencyId, clientId, allowedSites, query, data, DateOnly.FromDateTime(now), ct);
+
+        return new LiveTodayDto(clientId, DateOnly.FromDateTime(now), now, data.Shifts.Count > 0, Tiles(snapshot), bySiteShift, shifts, missing, log, restDay);
+    }
+
+    /// <summary>
+    /// Guards whose deployment is in force today but whose post has no shift planned today (and who have not punched in anyway): off duty
+    /// on a rest day. Posts with a shift are not here; a guard who does not show up there is in <c>Missing</c>.
+    /// </summary>
+    private async Task<IReadOnlyList<LiveRestDayDto>> RestDayAsync(
+        Guid agencyId, Guid clientId, List<Guid>? allowedSites, LiveQuery query, LiveData data, DateOnly today, CancellationToken ct)
+    {
+        var scheduledPosts = data.Shifts.Where(s => s.WorkDate == today).Select(s => s.PostId).ToHashSet();
+        var punched = data.PunchRows.Select(p => p.GuardId).ToHashSet();
+
+        var deployments = db.PostAssignments
+            .Where(a => a.AgencyId == agencyId && a.ClientId == clientId && a.From <= today && (a.To == null || a.To >= today));
+        if (allowedSites is not null)
+            deployments = deployments.Where(a => allowedSites.Contains(a.SiteId));
+        if (query.SiteId is { } siteId)
+            deployments = deployments.Where(a => a.SiteId == siteId);
+        if (query.PostId is { } postId)
+            deployments = deployments.Where(a => a.PostId == postId);
+
+        var rows = (await deployments.Select(a => new { a.GuardId, a.PostId, a.SiteId, a.Role }).ToListAsync(ct))
+            .Where(a => !scheduledPosts.Contains(a.PostId) && !punched.Contains(a.GuardId))
+            .DistinctBy(a => a.GuardId)
+            .ToList();
+        if (rows.Count == 0)
+            return [];
+
+        var guardIds = rows.Select(r => r.GuardId).ToList();
+        var postIds = rows.Select(r => r.PostId).ToList();
+        var siteIds = rows.Select(r => r.SiteId).ToList();
+        var guards = await db.Guards.Where(g => guardIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.FullName, ct);
+        var posts = await db.Posts.Where(p => postIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var sites = await db.Sites.Where(s => siteIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+
+        return rows
+            .Select(r => new LiveRestDayDto(r.GuardId, guards.GetValueOrDefault(r.GuardId, "—"), r.PostId, posts.GetValueOrDefault(r.PostId, "—"),
+                sites.GetValueOrDefault(r.SiteId, "—"), r.Role))
+            .OrderBy(r => r.SiteName).ThenBy(r => r.GuardName).ToList();
     }
 
     public async Task<LiveTrendsDto> TrendsAsync(Actor actor, LiveQuery query, int days, CancellationToken ct = default)

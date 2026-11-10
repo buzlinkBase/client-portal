@@ -19,7 +19,7 @@ const SEGMENTS = [
 ] as const;
 
 /** Horizontal bars of guards per row (shift, site…): clocked in / not yet in / absent, with a tick at the required headcount. */
-export function HeadcountChart({ rows, ariaLabel }: { rows: HeadcountRow[]; ariaLabel: string }) {
+export function HeadcountChart({ rows, ariaLabel, onSelect }: { rows: HeadcountRow[]; ariaLabel: string; onSelect?: (key: string) => void }) {
   const max = Math.max(1, ...rows.map((r) => Math.max(r.required, r.present + r.notYetIn + r.absent)));
   const pct = (n: number) => `${(n / max) * 100}%`;
 
@@ -29,7 +29,13 @@ export function HeadcountChart({ rows, ariaLabel }: { rows: HeadcountRow[]; aria
         {rows.map((r) => (
           <li key={r.key}>
             <div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-sm">
-              <span className="font-medium">{r.label}</span>
+              {onSelect ? (
+                <button type="button" className="cursor-pointer border-0 bg-transparent p-0 font-medium text-emerald-700 hover:underline" onClick={() => onSelect(r.key)}>
+                  {r.label}
+                </button>
+              ) : (
+                <span className="font-medium">{r.label}</span>
+              )}
               {r.sublabel ? <span className="text-xs text-gray-500">{r.sublabel}</span> : null}
               <span className="ml-auto tabular-nums">
                 {r.present} / {r.required}
