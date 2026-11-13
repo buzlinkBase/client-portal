@@ -16,6 +16,26 @@ public interface IDtrQueryService
     Task<IReadOnlyList<PunchDto>> PunchesAsync(Actor actor, Guid recordId, CancellationToken ct = default);
 }
 
+/// <summary>Who may read a client's attendance (time logs and the live dashboard), and which of its sites.</summary>
+public static class TimeLogScope
+{
+    /// <summary>The client being read, and the sites the caller is limited to (null = all sites of the client).</summary>
+    public static async Task<(Guid ClientId, List<Guid>? AllowedSites)> ResolveAsync(IPortalDb db, Actor actor, Guid? requestedClient, string permission, CancellationToken ct)
+    {
+        var client = await ClientScope.ResolveAsync(db, actor, requestedClient, ct);
+        ClientScope.Require(actor, permission);
+
+        var enabled = await db.ModuleSwitches.AnyAsync(m => m.ClientId == client.Id && m.Module == PortalModule.TimeLogs && m.Enabled, ct);
+        if (!enabled && !actor.IsAgency)
+            throw new PortalException("Time logs are not enabled for your company.", 403);
+
+        if (actor.IsAgency || actor.IsClientAdmin)
+            return (client.Id, null);
+        var mine = await db.UserSites.Where(a => a.UserId == actor.UserId).Select(a => a.SiteId).ToListAsync(ct);
+        return (client.Id, mine);
+    }
+}
+
 /// <summary>Read side of time logs. Every query is scoped to the caller's client and, for non-admin client users, to their assigned sites.</summary>
 public sealed class DtrQueryService(IPortalDb db) : IDtrQueryService
 {
@@ -149,21 +169,8 @@ public sealed class DtrQueryService(IPortalDb db) : IDtrQueryService
         return q;
     }
 
-    /// <summary>The client being read, and the sites the caller is limited to (null = all sites of the client).</summary>
-    private async Task<(Guid ClientId, List<Guid>? AllowedSites)> ResolveScopeAsync(Actor actor, Guid? requestedClient, string permission, CancellationToken ct)
-    {
-        var client = await ClientScope.ResolveAsync(db, actor, requestedClient, ct);
-        ClientScope.Require(actor, permission);
-
-        var enabled = await db.ModuleSwitches.AnyAsync(m => m.ClientId == client.Id && m.Module == PortalModule.TimeLogs && m.Enabled, ct);
-        if (!enabled && !actor.IsAgency)
-            throw new PortalException("Time logs are not enabled for your company.", 403);
-
-        if (actor.IsAgency || actor.IsClientAdmin)
-            return (client.Id, null);
-        var mine = await db.UserSites.Where(a => a.UserId == actor.UserId).Select(a => a.SiteId).ToListAsync(ct);
-        return (client.Id, mine);
-    }
+    private Task<(Guid ClientId, List<Guid>? AllowedSites)> ResolveScopeAsync(Actor actor, Guid? requestedClient, string permission, CancellationToken ct) =>
+        TimeLogScope.ResolveAsync(db, actor, requestedClient, permission, ct);
 
     private static void ValidateRange(DtrQuery query)
     {
@@ -189,7 +196,8 @@ public sealed class DtrQueryService(IPortalDb db) : IDtrQueryService
             r.GuardId, guards.GetValueOrDefault(r.GuardId, "—"), r.ShiftName, r.TimeIn, r.TimeOut, r.BreakMinutes, r.LateMinutes, r.UndertimeMinutes,
             r.RegularHours, r.OvertimeHours, r.NightDiffHours, r.HolidayHours, r.Status,
             r.Anomalies.Select(a => new AnomalyDto(a.Type, a.Detail, AnomalyDetector.IsBlocking(a.Type))).ToList(),
-            flags.Where(f => f.DtrRecordId == r.Id).Select(f => new FlagDto(f.Id, f.UserName, f.Comment, f.At, f.Resolved)).ToList())).ToList();
+            flags.Where(f => f.DtrRecordId == r.Id).Select(f => new FlagDto(f.Id, f.UserName, f.Comment, f.At, f.Resolved)).ToList(),
+            r.DayType, r.Absent, r.LeaveHours, r.LeaveType, r.DeploymentRole, r.EventTag)).ToList();
     }
 
     private static string Csv(string value)

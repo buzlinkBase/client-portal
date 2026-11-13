@@ -2,7 +2,7 @@ using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Models;
 using ClientPortal.Core.Security;
 using ClientPortal.Core.Services;
-using ClientPortal.Core.Services.Billing;
+using ClientPortal.Core.Services.Common;
 using ClientPortal.Core.Services.Operations;
 using ClientPortal.Domain.Entities;
 using ClientPortal.Infrastructure;
@@ -22,7 +22,7 @@ public class OpsFixture : DtrFixture
     public RecordingLive Live { get; } = new();
     public Actor Ops { get; }
     public Actor OpsViewer { get; }
-    public static readonly UploadedFile Pdf = new("licence.pdf", "application/pdf", BillingFixture.Pdf);
+    public static readonly UploadedFile Pdf = new("licence.pdf", "application/pdf", "%PDF-1.4\n%fake"u8.ToArray());
 
     public OpsFixture()
     {

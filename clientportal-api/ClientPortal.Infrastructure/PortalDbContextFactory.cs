@@ -5,7 +5,7 @@ using Microsoft.Extensions.Configuration;
 namespace ClientPortal.Infrastructure;
 public sealed class PortalDbContextFactory : IDesignTimeDbContextFactory<PortalDbContext>
 {
-    private const string ApiUserSecretsId = "6c29cdc7-b056-47ef-ab67-941a62741858";
+    private const string ApiUserSecretsId = "6c29cdc7-b056-47ef-ab67-941a62741859";
     private const string ApiFolder = "ClientPortal.api";
 
     public PortalDbContext CreateDbContext(string[] args)

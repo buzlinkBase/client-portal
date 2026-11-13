@@ -20,7 +20,6 @@ public interface IIngestionService
     /// </summary>
     Task<IngestResult> RemoveDtrAsync(IngestContext ctx, IReadOnlyList<string> externalIds, CancellationToken ct = default);
 
-    Task<IngestResult> UpsertInvoicesAsync(IngestContext ctx, IReadOnlyList<IngestInvoice> rows, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -178,6 +177,7 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
                 else
                 {
                     post.Name = row.Name.Trim();
+                    post.Position = Clip(row.Position, 100);
                     post.UpdatedAt = now;
                 }
             }
@@ -185,7 +185,7 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
                 errors.Add(new(row.ExternalId, $"Post code '{code}' is already used at this site."));
             else
             {
-                post = new Post { AgencyId = ctx.AgencyId, ClientId = site.ClientId, SiteId = site.Id, ExternalId = row.ExternalId, Code = code, Name = row.Name.Trim(), CreatedAt = now, UpdatedAt = now };
+                post = new Post { AgencyId = ctx.AgencyId, ClientId = site.ClientId, SiteId = site.Id, ExternalId = row.ExternalId, Code = code, Name = row.Name.Trim(), Position = Clip(row.Position, 100), CreatedAt = now, UpdatedAt = now };
                 db.Posts.Add(post);
                 existing[row.ExternalId] = post;
             }
@@ -333,6 +333,25 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
             record.NightDiffHours = row.NightDiffHours;
             record.HolidayHours = row.HolidayHours;
             record.OvertimeApproved = row.OvertimeApproved;
+            record.DayType = Clip(row.DayType, 30) ?? DtrDayTypes.Regular;
+            record.RestDayHours = row.RestDayHours;
+            record.LegalHolidayHours = row.LegalHolidayHours;
+            record.SpecialHolidayHours = row.SpecialHolidayHours;
+            record.HolidayOvertimeHours = row.HolidayOvertimeHours;
+            record.Absent = row.Absent;
+            record.LeaveHours = row.LeaveHours;
+            record.LeaveType = Clip(row.LeaveType, 100);
+            record.LeavePaid = row.LeavePaid;
+            record.ScheduledStart = row.ScheduledStart;
+            record.ScheduledEnd = row.ScheduledEnd;
+            record.ShiftKind = row.ShiftKind?.Trim().ToLowerInvariant() switch
+            {
+                "night" => "Night",
+                "day" => "Day",
+                _ => null,
+            };
+            record.DeploymentRole = Clip(row.DeploymentRole, 30);
+            record.EventTag = Clip(row.EventTag, 200);
             record.Status = DtrStatus.Pending;
             record.UpdatedAt = now;
 
@@ -395,99 +414,6 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
     private static bool InLockedPeriod(List<DtrPeriod> periods, Guid clientId, Guid siteId, DateOnly workDate) =>
         periods.Any(p => p.ClientId == clientId && (p.SiteId is null || p.SiteId == siteId) && workDate >= p.From && workDate <= p.To);
 
-    /// <summary>
-    /// Invoices made by another billing system. They are recorded as drafts and go through the same review and approval as an uploaded
-    /// invoice, then are tracked, paid and reported like any other. By default they are kept as records (the other system already
-    /// delivered them) unless the row says otherwise.
-    /// </summary>
-    public async Task<IngestResult> UpsertInvoicesAsync(IngestContext ctx, IReadOnlyList<IngestInvoice> rows, CancellationToken ct = default)
-    {
-        EnsureBatch(rows.Count);
-        var now = Now();
-        var clients = await ClientsByExternalId(ctx, rows.Select(r => r.ClientExternalId), ct);
-        var clientIds = clients.Values.Select(c => c.Id).ToList();
-        var profiles = await db.BillingProfiles.Where(p => clientIds.Contains(p.ClientId)).ToDictionaryAsync(p => p.ClientId, ct);
-        var externalIds = rows.Select(r => r.ExternalId).ToList();
-        var existing = await db.Invoices.Include(i => i.Lines)
-            .Where(i => i.AgencyId == ctx.AgencyId && i.ExternalSource == ctx.SourceName && i.ExternalId != null && externalIds.Contains(i.ExternalId))
-            .ToDictionaryAsync(i => i.ExternalId!, ct);
-        var errors = new List<IngestRowError>();
-
-        foreach (var row in rows)
-        {
-            var number = (row.Number ?? string.Empty).Trim();
-            if (string.IsNullOrWhiteSpace(row.ExternalId) || number.Length is 0 or > 60)
-                errors.Add(new(row.ExternalId ?? "", "ExternalId and a number of up to 60 characters are required."));
-            else if (!clients.TryGetValue(row.ClientExternalId ?? "", out var client))
-                errors.Add(new(row.ExternalId, $"Unknown client '{row.ClientExternalId}'."));
-            else if (row.Subtotal <= 0 || row.VatAmount < 0)
-                errors.Add(new(row.ExternalId, "The amount before VAT must be more than zero and VAT cannot be negative."));
-            else if (row.DueDate < row.InvoiceDate || row.PeriodTo < row.PeriodFrom)
-                errors.Add(new(row.ExternalId, "Check the invoice, due and period dates."));
-            else if (await NumberTakenAsync(ctx.AgencyId, number, existing.GetValueOrDefault(row.ExternalId)?.Id, ct))
-                errors.Add(new(row.ExternalId, $"Invoice number '{number}' is already recorded."));
-            else
-            {
-                profiles.TryGetValue(client.Id, out var profile);
-                existing.TryGetValue(row.ExternalId, out var invoice);
-                if (invoice is { Status: not (InvoiceStatus.Draft or InvoiceStatus.ForReview) })
-                {
-                    errors.Add(new(row.ExternalId, "This invoice is already approved and locked; it can no longer be changed."));
-                    continue;
-                }
-
-                if (invoice is null)
-                {
-                    invoice = new Invoice
-                    {
-                        AgencyId = ctx.AgencyId, ClientId = client.Id, Source = InvoiceSource.External, Status = InvoiceStatus.Draft, ExternalSource = ctx.SourceName,
-                        ExternalId = row.ExternalId, CreatedBy = ctx.SourceName, CreatedAt = now,
-                    };
-                    db.Invoices.Add(invoice);
-                    existing[row.ExternalId] = invoice;
-                }
-                else
-                {
-                    db.InvoiceLines.RemoveRange(invoice.Lines);
-                    invoice.Lines = [];
-                    invoice.Status = InvoiceStatus.Draft;
-                }
-
-                invoice.Number = number;
-                invoice.InvoiceDate = row.InvoiceDate;
-                invoice.DueDate = row.DueDate;
-                invoice.PeriodFrom = row.PeriodFrom;
-                invoice.PeriodTo = row.PeriodTo;
-                invoice.Subtotal = row.Subtotal;
-                invoice.VatAmount = row.VatAmount;
-                invoice.Total = row.Subtotal + row.VatAmount;
-                invoice.WithholdingExpected = Math.Round(row.Subtotal * (profile?.WithholdingRate ?? 0), 2, MidpointRounding.AwayFromZero);
-                invoice.Delivery = row.Delivery ?? DeliveryMode.RecordOnly;
-                invoice.ShowInPortal = row.ShowInPortal ?? profile?.ShowInPortalByDefault ?? true;
-                invoice.Notes = row.Notes?.Trim();
-                invoice.UpdatedAt = now;
-
-                var lines = (row.Lines is { Count: > 0 } ? row.Lines : [new IngestInvoiceLine($"Invoice {number}", 1, row.Subtotal, row.Subtotal)]).ToList();
-                var order = 0;
-                foreach (var line in lines)
-                {
-                    db.InvoiceLines.Add(new InvoiceLine
-                    {
-                        AgencyId = ctx.AgencyId, InvoiceId = invoice.Id, SortOrder = order++, Kind = InvoiceLineKind.Regular, Description = line.Description.Trim(),
-                        Quantity = line.Quantity, UnitRate = line.UnitRate, Amount = line.Amount, CreatedAt = now, UpdatedAt = now,
-                    });
-                }
-            }
-        }
-
-        await db.SaveChangesAsync(ct);
-        return Result(rows.Count, errors);
-    }
-
-    private async Task<bool> NumberTakenAsync(Guid agencyId, string number, Guid? ownId, CancellationToken ct) =>
-        db.Invoices.Local.Any(i => i.AgencyId == agencyId && i.Number == number && i.Id != ownId)
-        || await db.Invoices.AnyAsync(i => i.AgencyId == agencyId && i.Number == number && i.Id != ownId, ct);
-
     private static string? Validate(
         DtrIngest row,
         Dictionary<string, Client> clients,
@@ -502,8 +428,11 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
         if (string.IsNullOrWhiteSpace(row.ShiftName))
             return "Shift name is required.";
         if (row.RegularHours < 0 || row.OvertimeHours < 0 || row.NightDiffHours < 0 || row.HolidayHours < 0
+            || row.RestDayHours < 0 || row.LegalHolidayHours < 0 || row.SpecialHolidayHours < 0 || row.HolidayOvertimeHours < 0 || row.LeaveHours < 0
             || row.BreakMinutes < 0 || row.LateMinutes < 0 || row.UndertimeMinutes < 0)
             return "Hours and minutes cannot be negative.";
+        if (row.Absent && (row.TimeIn is not null || row.TimeOut is not null))
+            return "An absent day cannot have a time-in or time-out.";
         if (row.TimeIn is not null && row.TimeOut is not null && row.TimeOut < row.TimeIn)
             return "Time-out is before time-in.";
         if (!clients.TryGetValue(row.ClientExternalId ?? "", out var client))
@@ -535,6 +464,9 @@ public sealed class IngestionService(IPortalDb db, TimeProvider clock, ITenantAc
     }
 
     private DateTime Now() => clock.GetUtcNow().UtcDateTime;
+
+    private static string? Clip(string? value, int max) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim().Length <= max ? value.Trim() : value.Trim()[..max];
 
     private static void EnsureBatch(int count)
     {

@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ClientPortal.Api.Controllers;
 
-/// <summary>Agency-side administration of client companies (HRIS Billing Manager).</summary>
+/// <summary>Agency-side administration of client companies (HRIS staff).</summary>
 [ApiController]
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/clients")]

@@ -3,57 +3,54 @@
 /*
  * Themes. The portal is themed in two places that must agree: Ant Design (components/theme-provider.tsx, from lib/theme.ts) and the plain
  * Tailwind classes in the pages, which read the variables below. <html> carries data-theme (which one) and data-mode (light or dark), set by
- * the server from the person's cookie and updated when they pick another. Add a theme: lib/theme.ts and a block here.
+ * the server from the person's cookie and updated when they pick another. There are two, the same as the HRIS: light (brand teal on white,
+ * with no gray anywhere: every neutral is a faint teal tint) and dark (near-black surfaces, the deeper teal).
  */
 @theme inline {
   --color-primary: var(--cp-primary);
   --color-canvas: var(--cp-canvas);
 }
 
-:root {
-  --cp-primary: #1da081;
-  --cp-canvas: #f4f7f6;
-  --cp-text: #1f2937;
-}
-
-html[data-theme="ocean"] {
-  --cp-primary: #2563eb;
-  --cp-canvas: #f2f5fb;
-}
-
-html[data-theme="violet"] {
-  --cp-primary: #7c3aed;
-  --cp-canvas: #f6f4fb;
-}
-
-html[data-theme="sunset"] {
-  --cp-primary: #ea580c;
-  --cp-canvas: #fbf6f2;
-}
-
 /*
- * A dark theme flips the neutral colors the pages use (white cards, gray text and borders) instead of every page naming a dark variant:
- * `bg-white` becomes the dark surface and `text-gray-500` a lighter gray, everywhere at once.
+ * The pages use Tailwind's grays (borders, secondary text, hovers). Both themes flip them instead of every page naming a variant: in light
+ * they become teal tints (the HRIS's palette), in dark neutral dark grays, and `bg-white` becomes the dark surface.
  */
-html[data-theme="midnight"] {
-  --cp-primary: #34d1ac;
-  --cp-canvas: #0f1722;
-  --cp-text: #e6edf3;
+:root {
+  --cp-primary: #22b593;
+  --cp-canvas: #f3fbf8;
+  --cp-text: #17352f;
+
+  --color-gray-50: #f3fbf8;
+  --color-gray-100: #dcf3ec;
+  --color-gray-200: #c8eee3;
+  --color-gray-300: #a8e6d5;
+  --color-gray-400: #7fb5a8;
+  --color-gray-500: #3d7a6c;
+  --color-gray-600: #2f6b5e;
+  --color-gray-700: #224d44;
+  --color-gray-800: #17352f;
+  --color-gray-900: #12443a;
+}
+
+html[data-theme="dark"] {
+  --cp-primary: #1da081;
+  --cp-canvas: #111113;
+  --cp-text: #f2f2f4;
 }
 
 html[data-mode="dark"] {
   color-scheme: dark;
-  --color-white: #172230;
-  --color-gray-50: #131d2a;
-  --color-gray-100: #223042;
-  --color-gray-200: #2c3c50;
-  --color-gray-300: #3b4d63;
-  --color-gray-400: #7d8da0;
-  --color-gray-500: #9aa9ba;
-  --color-gray-600: #b3bfcc;
-  --color-gray-700: #ccd5df;
-  --color-gray-800: #dfe5ec;
-  --color-gray-900: #eef2f6;
+  --color-white: #1c1c1e;
+  --color-gray-50: #161618;
+  --color-gray-100: #2e2e32;
+  --color-gray-200: #3a3a3e;
+  --color-gray-300: #4a4a4f;
+  --color-gray-400: #8e8e93;
+  --color-gray-500: #a1a1a6;
+  --color-gray-600: #c7c7cc;
+  --color-gray-700: #d8d8dc;
+  --color-gray-800: #e8e8ea;
+  --color-gray-900: #f5f5f7;
 }
 
 body {

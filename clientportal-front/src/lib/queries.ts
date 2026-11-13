@@ -1,30 +1,40 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { bff, upload } from "./http";
+import { bff } from "./http";
 import type {
-  ClientBalance,
   GuardDocument,
   GuardRow,
   ManpowerRequest,
   MyRating,
   NotificationList,
   Notice,
-  DisputeDetail,
-  DisputeSummary,
-  Statement,
   DtrFilters,
   DtrFlag,
   DtrPage,
   DtrPeriod,
+  PeriodSummary,
   HeadcountRow,
-  InvoiceDetail,
-  InvoicePage,
-  PaymentSummary,
+  LiveToday,
+  LiveTrends,
   InviteUserInput,
   PermissionInfo,
+  AnalyticsBreakdown,
+  AnalyticsDay,
+  AnalyticsRatingMonth,
+  AnalyticsSite,
+  AnalyticsSummary,
+  AuditKind,
+  AuditPage,
+  GuardProfile,
+  GuardSummary,
+  PerformanceCompliance,
+  PerformanceCoverage,
+  PerformancePunctuality,
+  PerformanceResponsiveness,
   PortalRole,
   PortalSite,
+  PostingStatus,
   PortalUser,
   RoleInput,
 } from "./types";
@@ -70,24 +80,58 @@ export const useDtr = (filters: DtrFilters) =>
 export const useHeadcount = (filters: Pick<DtrFilters, "from" | "to" | "siteId">) =>
   useQuery({ queryKey: ["headcount", filters], queryFn: () => bff<HeadcountRow[]>(`dtr/headcount${toQuery({ ...filters })}`) });
 
+export type AnalyticsFilters = Pick<DtrFilters, "from" | "to" | "siteId">;
+
+/** One analytics section. Each is its own call, made only when its section is mounted (see LazySection). */
+function useAnalyticsSection<T>(section: string, filters: AnalyticsFilters) {
+  return useQuery({
+    queryKey: ["analytics", section, filters],
+    queryFn: () => bff<T>(`analytics/${section}${toQuery({ ...filters })}`),
+    placeholderData: (previous) => previous,
+  });
+}
+
+export const useAnalyticsSummary = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsSummary>("summary", filters);
+export const useAnalyticsDays = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsDay[]>("days", filters);
+export const useAnalyticsBreakdown = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsBreakdown>("breakdown", filters);
+export const useAnalyticsSites = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsSite[]>("sites", filters);
+export const useAnalyticsRatings = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsRatingMonth[]>("ratings", filters);
+
+export const useCoverage = (filters: AnalyticsFilters) => useAnalyticsSection<PerformanceCoverage>("performance/coverage", filters);
+export const usePunctuality = (filters: AnalyticsFilters) => useAnalyticsSection<PerformancePunctuality>("performance/punctuality", filters);
+export const useResponsiveness = (filters: AnalyticsFilters) => useAnalyticsSection<PerformanceResponsiveness>("performance/responsiveness", filters);
+export const useCompliance = (filters: AnalyticsFilters) => useAnalyticsSection<PerformanceCompliance>("performance/compliance", filters);
+
+export const useGuardSummaries = (filters: AnalyticsFilters) => useAnalyticsSection<GuardSummary[]>("guards", filters);
+export const useGuardProfile = (guardId: string, filters: AnalyticsFilters) => useAnalyticsSection<GuardProfile>(`guards/${guardId}`, filters);
+
+export interface AuditFilters {
+  from?: string;
+  to?: string;
+  kind?: AuditKind;
+  search?: string;
+  page: number;
+  pageSize: number;
+}
+
+/** The client's activity log (Client Admins). */
+export const useAuditLog = (filters: AuditFilters) =>
+  useQuery({ queryKey: ["audit", filters], queryFn: () => bff<AuditPage>(`audit${toQuery({ ...filters })}`), placeholderData: (previous) => previous });
+
+/** How far the time logs are final (posted) for a range. */
+export const usePosting = (range: { from: string; to: string }) =>
+  useQuery({ queryKey: ["dtr-posting", range], queryFn: () => bff<PostingStatus>(`dtr/posting${toQuery({ ...range })}`), staleTime: 5 * 60_000 });
+
 export const usePeriods = () => useQuery({ queryKey: ["dtr-periods"], queryFn: () => bff<DtrPeriod[]>("dtr-periods") });
 
-export const useSignOff = () => useAction((id: string) => bff<DtrPeriod>(`dtr-periods/${id}/sign-off`, { method: "POST" }), [["dtr-periods"], ["dtr"]]);
+/** A period's hours per guard; asked for only while one is open. */
+export const usePeriodSummary = (id: string | null) =>
+  useQuery({ queryKey: ["dtr-period-summary", id], queryFn: () => bff<PeriodSummary>(`dtr-periods/${id}/summary`), enabled: !!id });
+
+export const useSignOff = () => useAction((id: string) => bff<DtrPeriod>(`dtr-periods/${id}/sign-off`, { method: "POST" }), [["dtr-periods"], ["dtr"], ["dtr-period-summary"]]);
 
 export const useAddFlag = () =>
   useAction((v: { id: string; comment: string }) => bff<DtrFlag>(`dtr/${v.id}/flags`, { method: "POST", json: { comment: v.comment } }), [["dtr"]]);
-
-export const useInvoices = (page: number) =>
-  useQuery({ queryKey: ["invoices", page], queryFn: () => bff<InvoicePage>(`portal/invoices${toQuery({ page, pageSize: 20 })}`), placeholderData: (previous) => previous });
-
-export const useInvoice = (id: string) => useQuery({ queryKey: ["invoice", id], queryFn: () => bff<InvoiceDetail>(`portal/invoices/${id}`) });
-
-export const useBalance = () => useQuery({ queryKey: ["balance"], queryFn: () => bff<ClientBalance>("portal/balance") });
-
-export const useMyPayments = () => useQuery({ queryKey: ["payments"], queryFn: () => bff<PaymentSummary[]>("payments/mine") });
-
-export const useSubmitProof = () =>
-  useAction((form: FormData) => upload<PaymentSummary>("/api/upload/payment-proof", form), [["payments"], ["invoices"], ["invoice"], ["balance"]]);
 
 export const useGuardRows = () => useQuery({ queryKey: ["vault-guards"], queryFn: () => bff<GuardRow[]>("vault/guards") });
 
@@ -125,29 +169,13 @@ export const useCreateManpower = () =>
 
 export const useCancelManpower = () => useAction((id: string) => bff<ManpowerRequest>(`manpower/${id}/cancel`, { method: "POST" }), [["manpower"]]);
 
-export const useDisputes = () => useQuery({ queryKey: ["disputes"], queryFn: () => bff<DisputeSummary[]>("disputes") });
-
-export const useDispute = (id: string | null) =>
-  useQuery({ queryKey: ["dispute", id], queryFn: () => bff<DisputeDetail>(`disputes/${id}`), enabled: !!id });
-
-export const useCreateDispute = () =>
-  useAction(
-    (v: { invoiceId: string; invoiceLineId: string | null; amount: number; reason: string }) =>
-      bff<DisputeDetail>("disputes", { method: "POST", json: v }),
-    [["disputes"], ["invoice"]],
-  );
-
-export const useCommentDispute = () =>
-  useAction((v: { id: string; body: string }) => bff<DisputeDetail>(`disputes/${v.id}/comments`, { method: "POST", json: { body: v.body } }), [["dispute"], ["disputes"]]);
-
-export const useStatement = (from: string, to: string) =>
-  useQuery({ queryKey: ["statement", from, to], queryFn: () => bff<Statement>(`statements${toQuery({ from, to })}`) });
-
 export const useInviteUser = () =>
   useAction((input: InviteUserInput) => bff<PortalUser>("users/invite", { method: "POST", json: input }), [keys.users]);
 
 export const useResendInvite = () => useAction((id: string) => bff(`users/${id}/resend-invite`, { method: "POST" }), [keys.users]);
 export const useRevokeInvite = () => useAction((id: string) => bff(`users/${id}/invite`, { method: "DELETE" }), [keys.users]);
+/** Takes someone who has accepted out of the client (their history here stays). */
+export const useRemoveUser = () => useAction((id: string) => bff(`users/${id}`, { method: "DELETE" }), [keys.users]);
 export const useResetAccess = () => useAction((id: string) => bff(`users/${id}/reset-access`, { method: "POST" }), [keys.users]);
 
 export const useAssignRoles = () =>
@@ -169,6 +197,28 @@ export const useUpdateRole = () =>
   useAction((v: { id: string; input: RoleInput }) => bff<PortalRole>(`roles/${v.id}`, { method: "PUT", json: v.input }), [keys.roles, keys.users]);
 export const useDeleteRole = () => useAction((id: string) => bff(`roles/${id}`, { method: "DELETE" }), [keys.roles]);
 
+// ---- live attendance ----
+
+export const LIVE_KEY = ["live"] as const;
+
+/**
+ * Today's attendance. The live line refreshes it the moment punches arrive; the minute poll keeps shift phases (not yet in, absent)
+ * moving when nothing is punched, and is the fallback when live updates are off.
+ */
+export const useLiveToday = (siteId: string | undefined, date?: string) =>
+  useQuery({
+    queryKey: [...LIVE_KEY, "today", siteId, date],
+    queryFn: () => bff<LiveToday>(`live/today${toQuery({ siteId, date })}`),
+    placeholderData: (previous) => previous,
+  });
+
+export const useLiveTrends = (days: number, siteId: string | undefined) =>
+  useQuery({
+    queryKey: [...LIVE_KEY, "trends", days, siteId],
+    queryFn: () => bff<LiveTrends>(`live/trends${toQuery({ days, siteId })}`),
+    placeholderData: (previous) => previous,
+  });
+
 // ---- the bell ----
 
 export const NOTIFICATIONS_KEY = ["notifications"] as const;
@@ -178,8 +228,13 @@ export const useNotifications = () =>
   useQuery({
     queryKey: NOTIFICATIONS_KEY,
     queryFn: () => bff<NotificationList>("notifications?take=20"),
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
+  });
+
+/** The notification page's list: the newest 100, the most the server returns. It shares the bell's key prefix so reads and live pushes refresh it. */
+export const useNotificationHistory = () =>
+  useQuery({
+    queryKey: [...NOTIFICATIONS_KEY, "history"] as const,
+    queryFn: () => bff<NotificationList>("notifications?take=100"),
   });
 
 /** Marks the given notifications (or all of them, with no ids) as read. */

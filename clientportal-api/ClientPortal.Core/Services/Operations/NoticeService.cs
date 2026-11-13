@@ -1,7 +1,7 @@
 using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Models;
 using ClientPortal.Core.Security;
-using ClientPortal.Core.Services.Billing;
+using ClientPortal.Core.Services.Common;
 using ClientPortal.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,7 +23,7 @@ public sealed class NoticeService(IPortalDb db, IActivityRecorder activity, Time
         var now = clock.GetUtcNow().UtcDateTime;
         var q = db.Notices.Where(n => n.AgencyId == actor.AgencyId);
         if (actor.IsAgency)
-            BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
+            AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsView);
         else
         {
             await OpsAccess.RequireClientAsync(db, actor, Permissions.NoticesView, PortalModule.NoticeBoard, ct);
@@ -36,7 +36,7 @@ public sealed class NoticeService(IPortalDb db, IActivityRecorder activity, Time
 
     public async Task<NoticeDto> CreateAsync(Actor actor, NoticeRequest request, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
         var now = clock.GetUtcNow().UtcDateTime;
         var notice = new Notice { AgencyId = actor.AgencyId, CreatedAt = now, CreatedBy = actor.Name };
         await ApplyAsync(actor, notice, request, now, ct);
@@ -58,7 +58,7 @@ public sealed class NoticeService(IPortalDb db, IActivityRecorder activity, Time
 
     public async Task<NoticeDto> UpdateAsync(Actor actor, Guid id, NoticeRequest request, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
         var notice = await db.Notices.FirstOrDefaultAsync(n => n.Id == id && n.AgencyId == actor.AgencyId, ct) ?? throw new PortalException("Notice not found.", 404);
         var now = clock.GetUtcNow().UtcDateTime;
         await ApplyAsync(actor, notice, request, now, ct);
@@ -68,7 +68,7 @@ public sealed class NoticeService(IPortalDb db, IActivityRecorder activity, Time
 
     public async Task DeleteAsync(Actor actor, Guid id, CancellationToken ct = default)
     {
-        BillingGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
+        AgencyGuard.RequireAgency(actor, AgencyPermissions.OperationsManage);
         var notice = await db.Notices.FirstOrDefaultAsync(n => n.Id == id && n.AgencyId == actor.AgencyId, ct) ?? throw new PortalException("Notice not found.", 404);
         db.Notices.Remove(notice);
         await db.SaveChangesAsync(ct);

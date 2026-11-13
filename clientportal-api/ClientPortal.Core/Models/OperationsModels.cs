@@ -37,3 +37,6 @@ public sealed record ManpowerRequestDto(
 public sealed record DispatchRequestDto(
     Guid Id, string? SiteExternalId, string SiteName, string? ClientExternalId, ManpowerRequestKind Kind, DateOnly FromDate, DateOnly ToDate, TimeOnly? StartTime, TimeOnly? EndTime,
     int GuardsNeeded, bool Permanent, string Reason, string? Details);
+
+/// <summary>An uploaded file as the controller read it from the request.</summary>
+public sealed record UploadedFile(string FileName, string ContentType, byte[] Content);

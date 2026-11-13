@@ -11,6 +11,9 @@ public interface ILiveEvents
 
     /// <summary>A notification was added for a client.</summary>
     Task NotificationAddedAsync(Guid clientId, Guid notificationId, CancellationToken ct = default);
+
+    /// <summary>New punches or planned manning arrived for a client: its live dashboard is out of date.</summary>
+    Task AttendanceUpdatedAsync(Guid clientId, CancellationToken ct = default);
 }
 
 /// <summary>Pushes a signal to the browsers connected to THIS instance (the hub lives in the API project).</summary>
@@ -25,6 +28,7 @@ public sealed class NullLiveEvents : ILiveEvents
 {
     public Task ClientAccessChangedAsync(Guid clientId, string reason, CancellationToken ct = default) => Task.CompletedTask;
     public Task NotificationAddedAsync(Guid clientId, Guid notificationId, CancellationToken ct = default) => Task.CompletedTask;
+    public Task AttendanceUpdatedAsync(Guid clientId, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 public sealed class NullLivePush : ILivePush
@@ -41,4 +45,7 @@ public static class LiveSignals
 
     /// <summary>A new notification exists: refresh the list.</summary>
     public const string Notification = "Notification";
+
+    /// <summary>Punches or manning changed: refresh the live dashboard.</summary>
+    public const string Attendance = "AttendanceUpdated";
 }

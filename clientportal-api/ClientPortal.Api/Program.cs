@@ -29,7 +29,7 @@ if (!builder.Environment.IsDevelopment())
     if (string.IsNullOrWhiteSpace(config["AgencyAuth:AuthServiceUrl"]))
         throw new InvalidOperationException("AgencyAuth:AuthServiceUrl is not configured; agency staff could not sign in.");
     if (string.IsNullOrWhiteSpace(config["RabbitMqSettings:Uri"]) && !config.GetValue<bool>("Email:LogOnly"))
-        throw new InvalidOperationException("RabbitMqSettings:Uri is not configured; invoices, reminders and invitations could not be emailed. Set Email:LogOnly=true to only log them.");
+        throw new InvalidOperationException("RabbitMqSettings:Uri is not configured; alerts and invitations could not be emailed. Set Email:LogOnly=true to only log them.");
     if (string.IsNullOrWhiteSpace(clientAuth.ServiceKey))
         throw new InvalidOperationException("ClientAuth:ServiceKey is not configured; invited people could not set up their login.");
     if (string.IsNullOrWhiteSpace(config["Hub:TicketKey"]))
@@ -116,6 +116,7 @@ if (settings.RunBackgroundJobs)
 {
     builder.Services.AddHostedService<ReminderWorker>();
     builder.Services.AddHostedService<NotificationWorker>();
+    builder.Services.AddHostedService<LiveMonitorWorker>();
 }
 var sqlVersion = new MySqlServerVersion(new Version(8, 4, 8));
 builder.Services.AddDbContext<PortalDbContext>(options =>

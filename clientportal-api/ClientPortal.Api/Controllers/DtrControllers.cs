@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ClientPortal.Api.Controllers;
 
-/// <summary>Inbound API for other systems (HRIS, timekeeping, billing). Authenticated by API key only.</summary>
+/// <summary>Inbound API for other systems (HRIS, timekeeping). Authenticated by API key only.</summary>
 [ApiController]
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/ingest")]
@@ -46,9 +46,6 @@ public class IngestController(
 
     [HttpPut("schedules")]
     public async Task<IngestResult> Schedules(IReadOnlyList<ScheduleIngest> rows, CancellationToken ct) => await ingest.UpsertSchedulesAsync(User.ToIngestContext(), rows, ct);
-
-    [HttpPut("invoices")]
-    public async Task<IngestResult> Invoices(IReadOnlyList<IngestInvoice> rows, CancellationToken ct) => await ingest.UpsertInvoicesAsync(User.ToIngestContext(), rows, ct);
 
     [HttpPut("dtr")]
     public async Task<IngestResult> Dtr(IReadOnlyList<DtrIngest> rows, CancellationToken ct) => await ingest.UpsertDtrAsync(User.ToIngestContext(), rows, ct);

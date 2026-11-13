@@ -15,12 +15,12 @@ public class ActorPermissionTests
         var admin = Of(false, true, Permissions.UsersView, Permissions.TimeLogsView);
 
         admin.Has(Permissions.TimeLogsView).Should().BeTrue();
-        admin.Has(Permissions.InvoicesView).Should().BeFalse();
+        admin.Has(Permissions.NoticesView).Should().BeFalse();
     }
 
     [Fact]
     public void Agency_actor_is_not_limited_by_client_switches()
     {
-        Of(true, false).Has(Permissions.InvoicesView).Should().BeTrue();
+        Of(true, false).Has(Permissions.NoticesView).Should().BeTrue();
     }
 }

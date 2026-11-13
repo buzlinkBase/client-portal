@@ -192,6 +192,57 @@ public class HrisAttendanceTests
     }
 
     [Fact]
+    public async Task Day_types_absences_leave_and_deployment_are_carried_from_the_message_to_the_stored_log()
+    {
+        var f = new DtrFixture();
+        var service = new HrisAttendanceService(f.Db, f.Ingest, TimeProvider.System);
+        var harnessService = new Mock<IHrisAttendanceService>();
+        HrisAttendanceUpsert? seen = null;
+        harnessService.Setup(s => s.UpsertAsync(It.IsAny<HrisAttendanceUpsert>(), It.IsAny<CancellationToken>()))
+            .Callback<HrisAttendanceUpsert, CancellationToken>((u, _) => seen = u)
+            .ReturnsAsync(new IngestResult(2, 0, []));
+        await using var provider = Provider(harnessService.Object);
+        var harness = provider.GetRequiredService<ITestHarness>();
+        await harness.Start();
+        var at = new DateTime(2026, 10, 1, 18, 0, 0);
+
+        await harness.Bus.Publish(new ClientPortalAttendanceUpserted
+        {
+            TenantId = f.AgencyId, BatchCode = "DTR-2", Reason = "Approved",
+            Clients = [new("c1", "LGU", "LGU Cordova")], Sites = [new("s1", "c1", "HALL", "City Hall")],
+            Posts = [new("p1", "s1", "GATE", "Main gate", "Lady guard")], Guards = [new("g1", "c1", "G1", "Juan Dela Cruz")],
+            Records =
+            [
+                new("worked", "c1", "s1", "p1", "g1", DtrFixture.Day, "NS", at, at.AddHours(12), 60, 0, 0, 0, 4, 8, 7.9833m, true, [],
+                    DayType: "Legal", LegalHolidayHours: 7.9833m, HolidayOvertimeHours: 4, ScheduledStart: at, ScheduledEnd: at.AddHours(12),
+                    ShiftKind: "Night", DeploymentRole: "Augmentation", EventTag: "CWE 2026"),
+                new("absent", "c1", "s1", "p1", "g1", DtrFixture.Day.AddDays(1), "NS", null, null, 0, 0, 0, 0, 0, 0, 0, true, [], Absent: true),
+            ],
+        });
+        (await harness.Published.Any<ClientPortalAttendanceResult>(x => x.Context.Message.BatchCode == "DTR-2")).Should().BeTrue();
+
+        await service.UpsertAsync(seen!);
+
+        (await f.Db.Posts.SingleAsync()).Position.Should().Be("Lady guard");
+        var worked = await f.Db.DtrRecords.SingleAsync(r => r.ExternalId == "worked");
+        worked.Should().Match<DtrRecord>(r => r.DayType == "Legal" && r.LegalHolidayHours == 7.9833m && r.HolidayOvertimeHours == 4 && r.ShiftKind == "Night"
+            && r.DeploymentRole == "Augmentation" && r.EventTag == "CWE 2026" && r.ScheduledStart == at);
+        var absent = await f.Db.DtrRecords.Include(r => r.Anomalies).SingleAsync(r => r.ExternalId == "absent");
+        absent.Should().Match<DtrRecord>(r => r.Absent && r.IsDayOff && r.ShiftKind == null);
+        absent.Anomalies.Should().BeEmpty("a day off has no punches to be missing");
+    }
+
+    [Fact]
+    public async Task An_absent_day_with_times_on_it_is_refused()
+    {
+        var f = await new DtrFixture().SeedAsync();
+
+        var result = await f.Ingest.UpsertDtrAsync(f.Ctx, [DtrFixture.Row("a") with { Absent = true }]);
+
+        result.Errors.Should().ContainSingle(e => e.ExternalId == "a" && e.Error.Contains("absent"));
+    }
+
+    [Fact]
     public void The_message_types_are_the_ones_HRIS_publishes_and_reads()
     {
         // MassTransit routes by these full names; renaming or moving them would silently stop attendance.

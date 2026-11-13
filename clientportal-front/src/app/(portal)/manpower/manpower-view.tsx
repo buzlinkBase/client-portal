@@ -1,12 +1,15 @@
 "use client";
 
-import { PlusOutlined } from "@ant-design/icons";
-import { App, Button, Form, Input, InputNumber, Modal, Radio, Select, Table, Tag, TimePicker } from "antd";
+import { DownloadOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { App, Button, Empty, Form, Input, InputNumber, Modal, Radio, Select, Table, Tag, TimePicker } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useCancelManpower, useCreateManpower, useManpower, useSites } from "@/lib/queries";
 import type { ManpowerRequest, ManpowerStatus } from "@/lib/types";
+import { useUrlFilters } from "@/lib/use-url-filters";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
+
+const FILTER_DEFAULTS = { q: "", status: "all", site: "all" };
 
 const STATUS: Record<ManpowerStatus, { color: string; label: string }> = {
   Pending: { color: "orange", label: "Waiting for a decision" },
@@ -35,6 +38,17 @@ export function ManpowerView() {
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm<RequestForm>();
   const kind = Form.useWatch("kind", form);
+  const { values: filters, set: setFilters, clear: clearFilters, active: filtersActive } = useUrlFilters(FILTER_DEFAULTS);
+
+  const rows = useMemo(() => {
+    const term = filters.q.trim().toLowerCase();
+    return (requests.data ?? []).filter(
+      (r) =>
+        (filters.status === "all" || r.status === filters.status) &&
+        (filters.site === "all" || r.siteName === filters.site) &&
+        (!term || `${r.reason} ${r.details ?? ""}`.toLowerCase().includes(term)),
+    );
+  }, [requests.data, filters.q, filters.status, filters.site]);
 
   async function submit(values: RequestForm) {
     try {
@@ -62,8 +76,39 @@ export function ManpowerView() {
     <div className="rounded-xl bg-white p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="m-0 text-xl font-semibold">Manpower requests</h1>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>
-          New request
+        <div className="flex flex-wrap gap-2">
+          <Button icon={<DownloadOutlined />} href={`/api/export/manpower${filters.status === "all" ? "" : `?status=${filters.status}`}`}>
+            Export CSV
+          </Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>
+            New request
+          </Button>
+        </div>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Input
+          allowClear
+          className="max-w-xs"
+          prefix={<SearchOutlined />}
+          placeholder="Search reason or details"
+          value={filters.q}
+          onChange={(e) => setFilters({ q: e.target.value })}
+        />
+        <Select
+          className="min-w-44"
+          value={filters.status}
+          onChange={(status) => setFilters({ status })}
+          options={[{ value: "all", label: "All statuses" }, ...(Object.keys(STATUS) as ManpowerStatus[]).map((s) => ({ value: s, label: STATUS[s].label }))]}
+        />
+        <Select
+          className="min-w-44"
+          value={filters.site}
+          onChange={(site) => setFilters({ site })}
+          options={[{ value: "all", label: "All sites" }, ...(sites.data ?? []).map((s) => ({ value: s.name, label: s.name }))]}
+        />
+        <Button disabled={!filtersActive} onClick={clearFilters}>
+          Clear filters
         </Button>
       </div>
 
@@ -71,7 +116,14 @@ export function ManpowerView() {
         rowKey="id"
         size="small"
         loading={requests.isLoading}
-        dataSource={requests.data ?? []}
+        dataSource={rows}
+        locale={{
+          emptyText: (
+            <Empty description={filtersActive ? "No requests match these filters." : "No requests yet."}>
+              {filtersActive ? <Button onClick={clearFilters}>Clear filters</Button> : null}
+            </Empty>
+          ),
+        }}
         scroll={{ x: "max-content" }}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
         columns={[

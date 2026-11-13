@@ -8,7 +8,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   // A link may name the agency (?agency=...); otherwise it is the one this browser last signed in to.
   const branding = await brandingOf(agencyIdOf(agency) ?? agencyIdOf((await cookies()).get(AGENCY_COOKIE)?.value));
   return (
-    <AuthCard title="Client Portal" subtitle="Sign in to review time records, invoices and payments." branding={branding}>
+    <AuthCard title="Client Portal" subtitle="Sign in to review time records and service updates." branding={branding}>
       <LoginForm agencySuspended={reason === "agency_suspended"} />
     </AuthCard>
   );

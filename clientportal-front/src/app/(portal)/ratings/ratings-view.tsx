@@ -1,8 +1,12 @@
 "use client";
 
-import { App, Button, Input, Radio, Rate, Select } from "antd";
+import { SearchOutlined } from "@ant-design/icons";
+import { App, Button, Empty, Input, Radio, Rate, Segmented, Select } from "antd";
 import { useMemo, useState } from "react";
 import { useGuardRows, useMyRatings, useSites, useSubmitRating } from "@/lib/queries";
+import { useUrlFilters } from "@/lib/use-url-filters";
+
+const FILTER_DEFAULTS = { q: "", kind: "all" };
 
 export function RatingsView() {
   const { message } = App.useApp();
@@ -23,6 +27,16 @@ export function RatingsView() {
         : (guards.data ?? []).map((g) => ({ value: g.guardId, label: g.name })),
     [kind, sites.data, guards.data],
   );
+
+  const { values, set, clear, active } = useUrlFilters(FILTER_DEFAULTS);
+  const myRatings = useMemo(() => {
+    const term = values.q.trim().toLowerCase();
+    return (mine.data ?? []).filter(
+      (r) =>
+        (values.kind === "all" || (values.kind === "site" ? !!r.siteId : !!r.guardId)) &&
+        (!term || `${r.targetName} ${r.comment ?? ""}`.toLowerCase().includes(term)),
+    );
+  }, [mine.data, values.q, values.kind]);
 
   async function send() {
     if (!target || stars < 1) return;
@@ -71,8 +85,35 @@ export function RatingsView() {
       {(mine.data?.length ?? 0) > 0 ? (
         <div className="rounded-xl bg-white p-4 sm:p-6">
           <h2 className="mt-0 mb-3 text-base font-semibold">Your ratings this month</h2>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <Input
+              allowClear
+              className="max-w-xs"
+              prefix={<SearchOutlined />}
+              placeholder="Search by name or comment"
+              value={values.q}
+              onChange={(e) => set({ q: e.target.value })}
+            />
+            <Segmented
+              value={values.kind}
+              onChange={(next) => set({ kind: String(next) })}
+              options={[
+                { value: "all", label: "All" },
+                { value: "site", label: "Sites" },
+                { value: "guard", label: "Guards" },
+              ]}
+            />
+            <Button disabled={!active} onClick={clear}>
+              Clear filters
+            </Button>
+          </div>
           <div className="flex flex-col gap-2">
-            {mine.data?.map((r) => (
+            {myRatings.length === 0 ? (
+              <Empty description="No ratings match these filters.">
+                <Button onClick={clear}>Clear filters</Button>
+              </Empty>
+            ) : null}
+            {myRatings.map((r) => (
               <div key={r.id} className="flex flex-wrap items-center gap-2 text-sm">
                 <b>{r.targetName}</b>
                 <Rate disabled value={r.stars} className="text-sm" />

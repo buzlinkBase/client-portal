@@ -17,6 +17,9 @@ public sealed class BusLiveEvents(IPublishEndpoint publisher) : ILiveEvents
 
     public Task NotificationAddedAsync(Guid clientId, Guid notificationId, CancellationToken ct = default) =>
         publisher.Publish(new PortalNotificationAdded { ClientId = clientId, NotificationId = notificationId }, ct);
+
+    public Task AttendanceUpdatedAsync(Guid clientId, CancellationToken ct = default) =>
+        publisher.Publish(new PortalAttendanceUpdated { ClientId = clientId }, ct);
 }
 
 /// <summary>Without a bus (a single server in development): the same signals, delivered straight to this instance's browsers.</summary>
@@ -30,6 +33,9 @@ public sealed class DirectLiveEvents(ClientAccessCache cache, ILivePush push) : 
 
     public Task NotificationAddedAsync(Guid clientId, Guid notificationId, CancellationToken ct = default) =>
         push.SendToClientAsync(clientId, LiveSignals.Notification, new { id = notificationId }, ct);
+
+    public Task AttendanceUpdatedAsync(Guid clientId, CancellationToken ct = default) =>
+        push.SendToClientAsync(clientId, LiveSignals.Attendance, new { clientId }, ct);
 }
 
 /// <summary>
@@ -40,8 +46,12 @@ public sealed class DirectLiveEvents(ClientAccessCache cache, ILivePush push) : 
 public sealed class LivePushConsumer(ClientAccessCache cache, ILivePush push) :
     IConsumer<ClientMembershipChanged>,
     IConsumer<ClientAccessChanged>,
-    IConsumer<PortalNotificationAdded>
+    IConsumer<PortalNotificationAdded>,
+    IConsumer<PortalAttendanceUpdated>
 {
+    public Task Consume(ConsumeContext<PortalAttendanceUpdated> context) =>
+        push.SendToClientAsync(context.Message.ClientId, LiveSignals.Attendance, new { clientId = context.Message.ClientId }, context.CancellationToken);
+
     public async Task Consume(ConsumeContext<ClientMembershipChanged> context)
     {
         var m = context.Message;

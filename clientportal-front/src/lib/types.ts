@@ -21,6 +21,8 @@ export interface AuthResult {
   refreshExpiresAt: string;
   user: SessionUser;
   clients?: ClientChoice[] | null;
+  /** A refresh that got new tokens but could not check access because a platform service was down: keep the user already held. */
+  degraded?: boolean;
 }
 
 /** What the accept-invitation page shows before asking for anything. */
@@ -107,12 +109,22 @@ export interface DtrRow {
   status: DtrStatus;
   anomalies: DtrAnomaly[];
   flags: DtrFlag[];
+  /** Regular, RestDay, Legal, Special, DoubleLegal, RestLegal, RestSpecial or RestDoubleLegal. */
+  dayType: string;
+  absent: boolean;
+  leaveHours: number;
+  leaveType: string | null;
+  deploymentRole: string | null;
+  eventTag: string | null;
+  /** False for a day the agency has not posted yet (shown only when the agency allows it). It may still change. */
+  isFinal: boolean;
 }
 
 export interface DtrPage {
   rows: DtrRow[];
   total: number;
-  totals: { regular: number; overtime: number; nightDiff: number; holiday: number; records: number; anomalies: number };
+  /** Hours and counts are of posted days only; `nonFinalRecords` counts the days shown that are not posted yet. */
+  totals: { regular: number; overtime: number; nightDiff: number; holiday: number; records: number; anomalies: number; nonFinalRecords: number };
 }
 
 export interface HeadcountRow {
@@ -138,6 +150,32 @@ export interface DtrPeriod {
   verifiedAt: string;
   signedOffBy: string | null;
   signedOffAt: string | null;
+  /** The agency requires the client's sign-off before this period can be billed. */
+  signOffRequired: boolean;
+  /** Billable and exportable now: signed off, or verified where sign-off is not required. */
+  released: boolean;
+}
+
+export interface PeriodGuardLine {
+  guardCode: string;
+  guardName: string;
+  daysWorked: number;
+  daysAbsent: number;
+  regularHours: number;
+  overtimeHours: number;
+  nightDiffHours: number;
+  holidayHours: number;
+  lateMinutes: number;
+  anomalies: number;
+}
+
+/** A period's hours per guard, for reading on screen. */
+export interface PeriodSummary {
+  period: DtrPeriod;
+  clientName: string;
+  siteName: string | null;
+  guards: PeriodGuardLine[];
+  totals: { regular: number; overtime: number; nightDiff: number; holiday: number; records: number; anomalies: number };
 }
 
 export interface DtrFilters {
@@ -146,67 +184,14 @@ export interface DtrFilters {
   siteId?: string;
   shift?: string;
   guard?: string;
+  /** Narrow by row status. */
+  status?: DtrStatus;
+  /** "true" keeps rows with an open flag. */
+  flagged?: "true";
+  /** "true" keeps rows the checks flagged. */
+  anomalous?: "true";
   page: number;
   pageSize: number;
-}
-
-export type InvoiceDisplayStatus = "Draft" | "ForReview" | "Approved" | "Issued" | "PartiallyPaid" | "Paid" | "Overdue" | "Voided";
-
-export interface InvoiceSummary {
-  id: string;
-  memoTotal: number;
-  number: string | null;
-  displayStatus: InvoiceDisplayStatus;
-  periodFrom: string;
-  periodTo: string;
-  invoiceDate: string;
-  dueDate: string;
-  total: number;
-  amountPaid: number;
-  balance: number;
-  daysOverdue: number;
-  hasFile: boolean;
-}
-
-export interface InvoiceLine {
-  id: string;
-  kind: string;
-  description: string;
-  quantity: number;
-  unitRate: number;
-  amount: number;
-  reason: string | null;
-}
-
-export interface PaymentSummary {
-  id: string;
-  paymentDate: string;
-  amount: number;
-  method: string;
-  reference: string;
-  status: "Pending" | "Confirmed" | "Rejected";
-  checkStatus: string;
-  receiptNumber: string | null;
-  rejectReason: string | null;
-  hasProof: boolean;
-  allocated: number;
-  unallocated: number;
-}
-
-export interface InvoiceDetail {
-  summary: InvoiceSummary;
-  subtotal: number;
-  vatAmount: number;
-  notes: string | null;
-  dtrSummaryRecords: number;
-  lines: InvoiceLine[];
-  payments: PaymentSummary[];
-  memos: { id: string; kind: "Credit" | "Debit"; number: string; memoDate: string; total: number; reason: string }[];
-}
-
-export interface InvoicePage {
-  rows: InvoiceSummary[];
-  total: number;
 }
 
 export interface GuardRow {
@@ -269,51 +254,140 @@ export interface ManpowerRequest {
   createdAt: string;
 }
 
-export type DisputeStatus = "Open" | "UnderReview" | "Resolved" | "Declined";
+export type ShiftPhase = "Upcoming" | "InProgress" | "Ended";
+export type GuardLiveStatus = "OnDuty" | "Late" | "Undertime" | "OffDuty";
 
-export interface DisputeSummary {
+export interface LiveTiles {
+  required: number;
+  present: number;
+  onDuty: number;
+  late: number;
+  undertime: number;
+  notYetIn: number;
+  absent: number;
+  short: number;
+  /** Share of the people needed on started shifts who clocked in (0–1); null before any shift starts. */
+  fillRate: number | null;
+}
+
+export interface LiveGuard {
+  guardId: string;
+  guardName: string;
+  role: string | null;
+  status: GuardLiveStatus;
+  in: string;
+  out: string | null;
+  lateMinutes: number;
+  undertimeMinutes: number;
+}
+
+export interface LiveShift {
+  shiftId: string;
+  siteId: string;
+  siteName: string;
+  postId: string;
+  postName: string;
+  position: string | null;
+  shiftName: string;
+  workDate: string;
+  start: string | null;
+  end: string | null;
+  phase: ShiftPhase;
+  required: number;
+  present: number;
+  onDuty: number;
+  late: number;
+  undertime: number;
+  notYetIn: number;
+  absent: number;
+  short: number;
+  guards: LiveGuard[];
+}
+
+export interface LiveSiteShift {
+  siteId: string;
+  siteName: string;
+  shiftName: string;
+  required: number;
+  present: number;
+  onDuty: number;
+  short: number;
+  late: number;
+  undertime: number;
+  notYetIn: number;
+  absent: number;
+}
+
+/** One site's whole day: its shifts added up. */
+export interface LiveSite {
+  siteId: string;
+  siteName: string;
+  tiles: LiveTiles;
+  /** Shifts in progress that are short of people. */
+  uncovered: number;
+}
+
+export interface LiveMissing {
+  guardId: string;
+  guardName: string;
+  postId: string;
+  postName: string;
+  siteName: string;
+  role: string;
+  absent: boolean;
+}
+
+export interface LivePunch {
   id: string;
-  invoiceId: string;
-  invoiceNumber: string;
-  status: DisputeStatus;
-  disputedAmount: number;
-  reason: string;
-  raisedBy: string;
-  createdAt: string;
-  resolvedAt: string | null;
-  outcome: string | null;
+  at: string;
+  guardName: string;
+  siteName: string;
+  postName: string | null;
+  source: string;
+  device: string | null;
 }
 
-export interface DisputeDetail {
-  summary: DisputeSummary;
-  lineDescription: string | null;
-  comments: { id: string; author: string; fromAgency: boolean; body: string; at: string }[];
+/** A guard deployed to a post with no shift planned for the day: on a rest day. */
+export interface LiveRestDay {
+  guardId: string;
+  guardName: string;
+  postId: string;
+  postName: string;
+  siteName: string;
+  role: string;
 }
 
-export interface StatementLine {
+export interface LiveToday {
+  clientId: string;
   date: string;
-  type: string;
-  reference: string;
-  debit: number;
-  credit: number;
-  balance: number;
+  asOf: string;
+  hasPlan: boolean;
+  tiles: LiveTiles;
+  bySite: LiveSite[];
+  bySiteShift: LiveSiteShift[];
+  shifts: LiveShift[];
+  missing: LiveMissing[];
+  restDay: LiveRestDay[];
+  log: LivePunch[];
 }
 
-export interface Statement {
-  clientName: string;
-  from: string;
-  to: string;
-  openingBalance: number;
-  lines: StatementLine[];
-  closingBalance: number;
+export interface TrendPoint {
+  date: string;
+  required: number;
+  present: number;
+  absent: number;
+  late: number;
+  undertimeHours: number;
+  overtimeHours: number;
+  attendanceRate: number | null;
+  /** From verified time logs; otherwise counted from live punches (no lates, absences or hours yet). */
+  fromTimeLogs: boolean;
 }
 
-export interface ClientBalance {
-  billed: number;
-  paid: number;
-  outstanding: number;
-  overdue: number;
-  credit: number;
+export interface LiveTrends {
+  clientId: string;
+  days: number;
+  points: TrendPoint[];
 }
 
 export interface InviteUserInput {
@@ -346,6 +420,210 @@ export interface BrandingView {
   name: string;
   /** Same-origin address of the logo, or null when the agency has none (the portal's own mark is shown). */
   logoUrl: string | null;
+}
+
+/** What a range of time logs adds up to. `late` and `absent` count day records. */
+export interface AnalyticsTotals {
+  records: number;
+  regularHours: number;
+  overtimeHours: number;
+  nightDiffHours: number;
+  late: number;
+  absent: number;
+  anomalies: number;
+}
+
+export interface AnalyticsGuard {
+  guardId: string;
+  guardName: string;
+  days: number;
+  minutes: number;
+}
+
+export type AuditKind = "changes" | "access" | "views";
+
+/** One entry of the activity log. */
+export interface AuditEntry {
+  id: string;
+  /** CREATE, UPDATE, DELETE, LOGIN, LOGOUT, VIEW, EXPORT, ... */
+  action: string;
+  area: string;
+  entityType: string | null;
+  resourceId: string | null;
+  userId: string | null;
+  userName: string | null;
+  description: string;
+  timestamp: string;
+  status: "SUCCESS" | "FAILED";
+  ipAddress: string | null;
+  clientId: string | null;
+  clientName: string | null;
+  kind: AuditKind;
+  changes: { property: string; oldValue: string | null; newValue: string | null }[];
+}
+
+export interface AuditPage {
+  items: AuditEntry[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** How final a range's attendance is: only days the agency has posted are final. */
+export interface PostingStatus {
+  /** The latest posted day; null when nothing is posted yet. */
+  postedThrough: string | null;
+  /** Days in the range worked out in HRIS but not posted yet. */
+  unpostedRecords: number;
+  /** The last day in the range with punches. */
+  latestPunch: string | null;
+}
+
+/** The analytics headline: the range against the range just before it, of the same length. */
+export interface AnalyticsSummary {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  current: AnalyticsTotals;
+  previous: AnalyticsTotals;
+}
+
+export interface AnalyticsDay {
+  date: string;
+  totals: AnalyticsTotals;
+}
+
+export interface AnalyticsBreakdown {
+  anomalies: { key: string; count: number }[];
+  topLate: AnalyticsGuard[];
+  topAbsent: AnalyticsGuard[];
+}
+
+export interface AnalyticsSite {
+  siteId: string;
+  siteName: string;
+  current: AnalyticsTotals;
+  previous: AnalyticsTotals;
+}
+
+export interface AnalyticsRatingMonth {
+  period: string;
+  average: number;
+  count: number;
+}
+
+// ---- agency performance (rates are 0–1, null when there is nothing to divide by) ----
+
+export interface PerformanceCoverage {
+  shifts: number;
+  required: number;
+  filled: number;
+  fillRate: number | null;
+  shortShifts: number;
+  previousFillRate: number | null;
+  days: { date: string; required: number; filled: number; shortShifts: number }[];
+  sites: { siteId: string; siteName: string; required: number; filled: number; fillRate: number | null; shortShifts: number }[];
+}
+
+export interface PunctualityWeek {
+  weekStart: string;
+  worked: number;
+  onTime: number;
+  onTimeRate: number | null;
+  lateMinutes: number;
+  absences: number;
+}
+
+export interface PerformancePunctuality {
+  worked: number;
+  onTime: number;
+  onTimeRate: number | null;
+  previousOnTimeRate: number | null;
+  averageLateMinutes: number | null;
+  absences: number;
+  absenceRate: number | null;
+  previousAbsenceRate: number | null;
+  undertimeDays: number;
+  weeks: PunctualityWeek[];
+}
+
+export interface PerformanceResponsiveness {
+  requests: number;
+  pendingRequests: number;
+  hoursToDecision: number | null;
+  hoursToSchedule: number | null;
+  comments: number;
+  openComments: number;
+  hoursToResolve: number | null;
+  periods: number;
+  awaitingSignOff: number;
+  daysToVerify: number | null;
+  daysToSignOff: number | null;
+}
+
+export interface PerformanceCompliance {
+  guards: number;
+  documents: number;
+  valid: number;
+  expiringSoon: number;
+  expired: number;
+  noExpiry: number;
+  guardsWithIssues: number;
+  findingsPer100: number | null;
+  previousFindingsPer100: number | null;
+  averageRating: number | null;
+  ratings: number;
+  previousAverageRating: number | null;
+}
+
+// ---- guards ----
+
+export interface GuardSummary {
+  guardId: string;
+  guardCode: string;
+  guardName: string;
+  daysWorked: number;
+  absences: number;
+  lateDays: number;
+  lateMinutes: number;
+  onTimeRate: number | null;
+  regularHours: number;
+  overtimeHours: number;
+  nightDiffHours: number;
+  anomalies: number;
+  sites: number;
+}
+
+export interface GuardDay {
+  date: string;
+  siteName: string;
+  postName: string;
+  shiftName: string;
+  timeIn: string | null;
+  timeOut: string | null;
+  /** Time-in against the shift start: negative early, positive late. */
+  arrivalMinutes: number | null;
+  lateMinutes: number;
+  undertimeMinutes: number;
+  regularHours: number;
+  overtimeHours: number;
+  nightDiffHours: number;
+  absent: boolean;
+  leaveType: string | null;
+  role: string | null;
+  anomalies: number;
+}
+
+export interface GuardProfile {
+  summary: GuardSummary;
+  previousOnTimeRate: number | null;
+  previousAbsences: number;
+  days: GuardDay[];
+  weeks: PunctualityWeek[];
+  places: { siteId: string; siteName: string; postName: string; days: number; coverDays: number }[];
+  documents: { title: string; kind: string; number: string | null; expiresOn: string | null; status: "Valid" | "ExpiringSoon" | "Expired" | "NoExpiry" }[];
+  ratings: AnalyticsRatingMonth[];
 }
 
 export interface NotificationList {

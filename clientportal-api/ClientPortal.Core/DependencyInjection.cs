@@ -1,8 +1,9 @@
 using ClientPortal.Core.Abstractions;
 using ClientPortal.Core.Security;
 using ClientPortal.Core.Services;
-using ClientPortal.Core.Services.Billing;
+using ClientPortal.Core.Services.Common;
 using ClientPortal.Core.Services.Dtr;
+using ClientPortal.Core.Services.Live;
 using ClientPortal.Core.Services.Operations;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -36,20 +37,14 @@ public static class DependencyInjection
         services.AddScoped<IIntegrationSourceService, IntegrationSourceService>();
         services.AddScoped<IDtrQueryService, DtrQueryService>();
         services.AddScoped<IDtrPeriodService, DtrPeriodService>();
-        services.AddScoped<IBillingProfileService, BillingProfileService>();
-        services.AddScoped<IInvoiceMailer, InvoiceMailer>();
-        services.AddScoped<IInvoiceService, InvoiceService>();
-        services.AddScoped<IPaymentService, PaymentService>();
-        services.AddScoped<IMemoService, MemoService>();
-        services.AddScoped<IDisputeService, DisputeService>();
-        services.AddScoped<IWithholding2307Service, Withholding2307Service>();
-        services.AddScoped<ICollectionsService, CollectionsService>();
-        services.AddScoped<IStatementService, StatementService>();
         services.AddScoped<IVaultService, VaultService>();
         services.AddScoped<IVaultAlertService, VaultAlertService>();
         services.AddScoped<INoticeService, NoticeService>();
         services.AddScoped<IRatingService, RatingService>();
         services.AddScoped<IManpowerService, ManpowerService>();
+        // Live attendance: HRIS's punches and planned manning (see HrisLiveConsumer), and the dashboards built on them.
+        services.AddScoped<IHrisLiveService, HrisLiveService>();
+        services.AddScoped<ILiveDashboardService, LiveDashboardService>();
         return services;
     }
 }

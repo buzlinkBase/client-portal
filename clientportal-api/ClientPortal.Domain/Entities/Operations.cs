@@ -60,6 +60,9 @@ public class AgencySetting : BaseEntity
 {
     /// <summary>Comma-separated addresses that get the guard-document expiry alerts (HR).</summary>
     public string VaultAlertEmails { get; set; } = string.Empty;
+
+    /// <summary>Comma-separated addresses that get the "post not covered" alerts (operations).</summary>
+    public string CoverageAlertEmails { get; set; } = string.Empty;
 }
 
 /// <summary>
