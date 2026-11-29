@@ -1,9 +1,0 @@
-**/bin
-**/obj
-.git
-.vs
-.env
-.env.*
-!.env.example
-**/appsettings.Development.json
-**/App_Data

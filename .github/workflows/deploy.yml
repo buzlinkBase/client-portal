@@ -14,14 +14,12 @@ permissions:
   contents: read
 
 env:
-  API_IMAGE: jhoncee2018/clientportal-api
   FRONT_IMAGE: jhoncee2018/clientportal-front
 
 jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
-      api: ${{ steps.filter.outputs.api }}
       front: ${{ steps.filter.outputs.front }}
     steps:
       - uses: actions/checkout@v4
@@ -31,75 +29,11 @@ jobs:
         uses: dorny/paths-filter@v3
         with:
           filters: |
-            api:
-              - 'clientportal-api/**'
-              - '.github/workflows/deploy.yml'
             front:
               - 'clientportal-front/**'
               - '.github/workflows/deploy.yml'
 
-  # ─── API ──────────────────────────────────────────────────────────────────
-  api:
-    needs: changes
-    if: needs.changes.outputs.api == 'true' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    environment: production   # <-- Required to pull secrets from 'production' environment
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 9.0.x
-
-      - name: Test
-        run: dotnet test clientportal-api/ClientPortalApi.sln -c Release
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Build and push API image
-        uses: docker/build-push-action@v5
-        with:
-          context: clientportal-api
-          push: true
-          tags: |
-            ${{ env.API_IMAGE }}:latest
-            ${{ env.API_IMAGE }}:${{ github.sha }}
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,scope=api,mode=max
-
-      - name: Deploy to API droplet
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.API_DROPLET_HOST }}
-          username: ${{ secrets.DROPLET_USER }}
-          key: ${{ secrets.DROPLET_SSH_KEY }}
-          script: |
-            set -e
-            cd /opt/clientportal-api
-
-            docker compose pull api
-            docker compose up -d --no-deps api
-
-            echo "Waiting for /health/ready..."
-            for i in $(seq 1 30); do
-              if curl -fsS http://127.0.0.1:8080/health/ready > /dev/null; then
-                echo "API is ready."
-                docker image prune -f
-                exit 0
-              fi
-              sleep 2
-            done
-            echo "API did not become ready in time." >&2
-            docker compose logs --tail=100 api
-            exit 1
+  # The portal API is hrms-api (deployed from its own repo); clientportal-api was retired.
 
   # ─── Web app (Next BFF) ───────────────────────────────────────────────────
   front:

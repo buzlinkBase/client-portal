@@ -1,3 +1,0 @@
-[submodule "clientportal-api/TenantStore"]
-	path = clientportal-api/TenantStore
-	url = https://github.com/buzlinkBase/TenantStore

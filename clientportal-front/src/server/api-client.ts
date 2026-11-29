@@ -1,5 +1,6 @@
 import "server-only";
-import { portalApiBase } from "./env";
+import { env, portalApiBase } from "./env";
+import { signedHeaders } from "./sign-request";
 
 /** An API call that failed: the HTTP status and a message safe to show the user. */
 export class ApiError extends Error {
@@ -61,9 +62,10 @@ export async function callApi<T = unknown>(path: string, options: CallOptions = 
 
   let response: Response;
   try {
+    const method = options.method ?? "GET";
     response = await fetch(url, {
-      method: options.method ?? "GET",
-      headers,
+      method,
+      headers: signedHeaders(env().signingKey, method, url, headers, body),
       body,
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),

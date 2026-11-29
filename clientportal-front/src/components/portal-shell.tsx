@@ -18,6 +18,7 @@ import {
   TeamOutlined,
   UserOutlined,
   UsergroupAddOutlined,
+  WalletOutlined,
 } from "@ant-design/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { App, Avatar, Button, Drawer, Dropdown, Layout, Select, Tooltip } from "antd";
@@ -157,6 +158,7 @@ export function PortalShell({
       key: "admin",
       title: "Administration",
       pages: [
+        page("/billing", <WalletOutlined />, "Billing management", user.isClientAdmin),
         page("/users", <TeamOutlined />, "Users", can(user, P.usersView)),
         page("/roles", <SafetyCertificateOutlined />, "Roles", can(user, P.rolesManage) || can(user, P.usersAssignRoles)),
         page("/activity", <HistoryOutlined />, "Activity log", user.isClientAdmin),
