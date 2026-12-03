@@ -285,7 +285,7 @@ export function DashboardView({ me }: { me: SessionUser }) {
         ) : null}
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9">
-          <Tile hint="Guards the contract calls for: each post's required headcount, summed over every shift of the day." label="Required" onClick={() => setDrill("required")} value={tiles?.required ?? "—"} />
+          <Tile hint="Guards required for the day: the number your security agency set for you or for the site, else the guards scheduled on the day's shifts." label="Required" onClick={() => setDrill("required")} value={tiles?.required ?? "—"} />
           <Tile hint="Guards clocked in whose shift is still running and who have not clocked out." label="On duty" onClick={() => setDrill("onDuty")} value={tiles?.onDuty ?? "—"} tone="good" />
           <Tile hint="Guards deployed to your posts whose schedule gives them a rest day today." label="Day off" onClick={() => setDrill("dayOff")} value={data?.restDay?.length ?? 0} />
           <Tile hint="Guards with a punch matched to a shift today, counted per shift. It can exceed Required when more guards are deployed than the contract calls for." label="Clocked in" onClick={() => setDrill("clockedIn")} value={tiles?.present ?? "—"} />
@@ -364,7 +364,11 @@ export function DashboardView({ me }: { me: SessionUser }) {
                   { title: "Left early", align: "right", render: (_, r) => (r.tiles.undertime > 0 ? <span className="text-amber-600">{r.tiles.undertime}</span> : 0) },
                   { title: "Not yet in", align: "right", dataIndex: ["tiles", "notYetIn"] },
                   { title: "Absent", align: "right", render: (_, r) => (r.tiles.absent > 0 ? <span className="font-medium text-red-600">{r.tiles.absent}</span> : 0) },
-                  { title: "", render: (_, r) => (r.uncovered > 0 ? <Tag color="red">{r.uncovered} not covered</Tag> : <Tag color="green">Covered</Tag>) },
+                  {
+                    title: "",
+                    render: (_, r) =>
+                      r.uncovered > 0 ? <Tag color="red">{r.uncovered} not covered</Tag> : r.tiles.short > 0 ? <Tag color="red">{r.tiles.short} short</Tag> : <Tag color="green">Covered</Tag>,
+                  },
                   { title: "", render: (_, r) => <Link href={timeLogsLink({ from: day, to: day, siteId: r.siteId })}>Time logs</Link> },
                 ]}
               />
