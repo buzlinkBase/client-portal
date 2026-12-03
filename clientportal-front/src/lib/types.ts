@@ -630,3 +630,122 @@ export interface NotificationList {
   unread: number;
   items: PortalNotification[];
 }
+
+// ---- billing ----
+
+export type BillSettlement = "Unpaid" | "PartiallyPaid" | "Paid" | "Overpaid";
+export type PaymentMethod = "Cash" | "Check" | "BankTransfer" | "OnlinePayment" | "Other";
+
+/** A bill issued to the client: what it bills, what is left to pay and how it stands. */
+export interface PortalBill {
+  id: string;
+  siNo: string | null;
+  referenceNo: string | null;
+  label: string;
+  periodFrom: string;
+  periodTo: string;
+  billDate: string;
+  dueDate: string;
+  amountDue: number;
+  paid: number;
+  credits: number;
+  debits: number;
+  balance: number;
+  settlement: BillSettlement;
+  daysOverdue: number;
+  disputed: boolean;
+}
+
+export interface PortalBillLine {
+  label: string;
+  headcount: number;
+  rate: number;
+  guards: number;
+  base: number;
+  gross: number;
+  net: number;
+}
+
+export interface PortalBillDetail {
+  bill: PortalBill;
+  base: number;
+  agencyFee: number;
+  vat: number;
+  gross: number;
+  withholding: number;
+  lines: PortalBillLine[];
+  payments: { date: string; method: PaymentMethod; reference: string; applied: number }[];
+  memos: { memoNo: string; kind: "Credit" | "Debit"; date: string; amount: number; reason: string }[];
+}
+
+export interface AgingTotals {
+  current: number;
+  days1To30: number;
+  days31To60: number;
+  days61To90: number;
+  over90: number;
+  total: number;
+}
+
+export interface BillingSummary {
+  balance: number;
+  overdue: number;
+  openBills: number;
+  overdueBills: number;
+  owed: AgingTotals;
+  /** Payments received that are not yet applied to a bill. */
+  credits: number;
+  nextDue: string | null;
+}
+
+export interface PortalPayment {
+  id: string;
+  date: string;
+  method: PaymentMethod;
+  referenceNo: string | null;
+  receiptNo: string | null;
+  amount: number;
+  /** The SI/BS numbers of the bills it settled. */
+  bills: string[];
+}
+
+export type StatementEntryKind = "Bill" | "DebitMemo" | "Payment" | "CreditMemo";
+
+export interface StatementView {
+  from: string;
+  to: string;
+  opening: number;
+  closing: number;
+  charges: number;
+  payments: number;
+  lines: { entry: { date: string; kind: StatementEntryKind; reference: string; description: string; charge: number; credit: number }; balance: number }[];
+  openBills: { invoiceId: string; siNo: string | null; label: string; billDate: string; dueDate: string; daysOverdue: number; balance: number; disputed: boolean }[];
+  owed: AgingTotals;
+  credits: number;
+}
+
+// ---- time log grid ----
+
+export interface DtrGridCell {
+  hours: number;
+  /** AB absent, LV leave, for a day not worked. */
+  code: string | null;
+  dayType: string;
+}
+
+export interface DtrGridRow {
+  guardId: string;
+  guardCode: string;
+  guardName: string;
+  shift: "Day" | "Night";
+  days: (DtrGridCell | null)[];
+  totalHours: number;
+  daysWorked: number;
+}
+
+export interface DtrGrid {
+  dates: string[];
+  rows: DtrGridRow[];
+  dayTotals: number[];
+}
+

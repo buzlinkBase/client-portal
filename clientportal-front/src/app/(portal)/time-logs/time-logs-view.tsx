@@ -11,6 +11,7 @@ import type { DtrPeriod, DtrRow, DtrStatus, SessionUser } from "@/lib/types";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
 import { PostingNotice } from "@/components/posting-notice";
 import { PeriodSummaryModal, periodSummaryPdfUrl } from "@/components/period-summary-modal";
+import { TimeLogsGrid } from "./time-logs-grid";
 
 const DATE = "YYYY-MM-DD";
 const PAGE_SIZE = 50;
@@ -116,6 +117,8 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
   const [flagging, setFlagging] = useState<DtrRow | null>(null);
   const [comment, setComment] = useState("");
   const [viewingId, setViewingId] = useState<string | null>(null);
+  // The list of days, or the grid of guards by day (like the agency's DTR grid).
+  const [view, setView] = useState<"list" | "grid">("list");
   const [exporting, setExporting] = useState(false);
 
   const preset = matchPreset(range);
@@ -377,9 +380,23 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           </div>
         ) : null}
 
-        <div className="mb-2 text-sm text-gray-500">
-          {logs.data ? `${logs.data.total} time log${logs.data.total === 1 ? "" : "s"}` : "Loading…"} · {rangeText}
+        <div className="mb-2 flex flex-wrap items-center gap-3">
+          <Segmented
+            value={view}
+            onChange={(value) => setView(value === "grid" ? "grid" : "list")}
+            options={[
+              { value: "list", label: "List" },
+              { value: "grid", label: "Grid" },
+            ]}
+          />
+          <span className="text-sm text-gray-500">
+            {view === "grid"
+              ? `Hours per guard and day · ${rangeText}`
+              : `${logs.data ? `${logs.data.total} time log${logs.data.total === 1 ? "" : "s"}` : "Loading…"} · ${rangeText}`}
+          </span>
         </div>
+
+        {view === "grid" ? <TimeLogsGrid from={from} to={to} siteId={siteId} guard={guard || undefined} /> : null}
 
         <Table<DtrRow>
           rowKey="id"
@@ -388,7 +405,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           loading={logs.isLoading || logs.isFetching}
           dataSource={logs.data?.rows ?? []}
           scroll={{ x: "max-content" }}
-          className="[&_.row-bad>td]:bg-red-500/10! [&_.row-warn>td]:bg-amber-500/10! [&_.row-draft>td]:text-gray-500!"
+          className={`${view === "grid" ? "hidden " : ""}[&_.row-bad>td]:bg-red-500/10! [&_.row-warn>td]:bg-amber-500/10! [&_.row-draft>td]:text-gray-500!`}
           rowClassName={(r) =>
             !r.isFinal ? "row-draft" : r.absent || r.anomalies.some((a) => a.blocking) ? "row-bad" : r.anomalies.length > 0 ? "row-warn" : ""
           }

@@ -15,6 +15,9 @@ export const P = {
   noticesView: "notices:view",
   ratingsSubmit: "ratings:submit",
   manpowerRequest: "manpower:request",
+  invoicesView: "invoices:view",
+  invoicesDownload: "invoices:download",
+  paymentsView: "payments:view",
 } as const;
 
 /** No admin shortcut: the API already hands admins every permission of the sections the agency switched on, and nothing beyond them. */

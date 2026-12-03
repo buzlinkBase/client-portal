@@ -153,12 +153,12 @@ export function PortalShell({
         page("/ratings", <StarOutlined />, "Rate our service", can(user, P.ratingsSubmit)),
       ],
     },
+    { key: "billing", title: "Billing", pages: [page("/billing", <WalletOutlined />, "Bills & payments", can(user, P.invoicesView))] },
     { key: "comms", title: "Communication", pages: [page("/notices", <NotificationOutlined />, "Notices", can(user, P.noticesView))] },
     {
       key: "admin",
       title: "Administration",
       pages: [
-        page("/billing", <WalletOutlined />, "Billing management", user.isClientAdmin),
         page("/users", <TeamOutlined />, "Users", can(user, P.usersView)),
         page("/roles", <SafetyCertificateOutlined />, "Roles", can(user, P.rolesManage) || can(user, P.usersAssignRoles)),
         page("/activity", <HistoryOutlined />, "Activity log", user.isClientAdmin),
@@ -325,7 +325,7 @@ export function PortalShell({
     // a page has on it.
     <Layout className="min-h-dvh">
       {/* From the lg breakpoint up the sidebar is always there; below it the same menu opens as a drawer from the top bar's menu button. */}
-      <Sider theme="light" width={236} className="sticky top-0 h-dvh overflow-hidden [&>.ant-layout-sider-children]:h-full border-r border-gray-100 max-lg:hidden!">
+      <Sider theme="light" width={236} className="sticky! top-0 h-dvh! self-start overflow-hidden [&>.ant-layout-sider-children]:h-full border-r border-gray-100 max-lg:hidden!">
         {navColumn}
       </Sider>
       <Drawer placement="left" size={290} open={navOpen} onClose={() => setNavOpen(false)} rootClassName="lg:hidden!" classNames={{ body: "p-0!" }}>

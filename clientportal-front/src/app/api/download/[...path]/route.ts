@@ -7,19 +7,33 @@ import { withSession } from "@/server/with-session";
 const ALLOWED = [
   /^vault\/documents\/[0-9a-f-]{36}\/file$/i,
   /^dtr-periods\/[0-9a-f-]{36}\/summary\.pdf$/i,
+  /^billing\/bills\/[0-9a-f-]{36}\/bill\.(pdf|xlsx)$/i,
 ];
 
-/** Streams a file from the API (a guard document, a period summary) using the signed-in user's session. */
+// These take their period as query parameters (from, to: dates); nothing else is passed on.
+const WITH_PERIOD = [/^billing\/statement\.(pdf|xlsx)$/i];
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The address on the API: the path, plus the period for the files that take one. Null when the request is not one of the allowed files. */
+function apiTarget(path: string, search: URLSearchParams): string | null {
+  if (ALLOWED.some((pattern) => pattern.test(path))) return path;
+  if (!WITH_PERIOD.some((pattern) => pattern.test(path))) return null;
+  const from = search.get("from") ?? "";
+  const to = search.get("to") ?? "";
+  return DATE.test(from) && DATE.test(to) ? `${path}?${new URLSearchParams({ from, to })}` : null;
+}
+
+/** Streams a file from the API (a guard document, a period summary, a bill, a statement) using the signed-in user's session. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
-  const path = (await params).path.join("/");
-  if (!ALLOWED.some((pattern) => pattern.test(path))) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  const target = apiTarget((await params).path.join("/"), request.nextUrl.searchParams);
+  if (!target) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   return withSession(
     request,
     async (token, clientId) => {
       let response: Response;
       try {
-        response = await fetch(`${portalApiBase()}/${path}`, {
+        response = await fetch(`${portalApiBase()}/${target}`, {
           headers: { Authorization: `Bearer ${token}`, [CLIENT_HEADER]: clientId },
           cache: "no-store",
           signal: AbortSignal.timeout(60_000),

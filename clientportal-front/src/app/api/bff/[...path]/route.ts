@@ -19,6 +19,7 @@ const ALLOWED_AREAS = new Set([
   "live",
   "analytics",
   "audit",
+  "billing",
 ]);
 const SEGMENT = /^[A-Za-z0-9._~-]+$/;
 
@@ -34,8 +35,8 @@ async function handle(request: NextRequest, { params }: Context): Promise<NextRe
   if (refused) return NextResponse.json({ error: refused }, { status: 403 });
 
   const apiPath = routeFor((await params).path);
-  // The CSV export has its own route: this proxy only speaks JSON.
-  if (!apiPath || apiPath.endsWith(".csv")) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  // Files have their own routes (the CSV export, /api/download for PDF and Excel): this proxy only speaks JSON.
+  if (!apiPath || /\.(csv|pdf|xlsx)$/i.test(apiPath)) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
   const body = request.method === "GET" || request.method === "DELETE" ? undefined : await request.text();
   const target = `${apiPath}${request.nextUrl.search}`;

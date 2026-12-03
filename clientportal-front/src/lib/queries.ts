@@ -3,6 +3,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { bff } from "./http";
 import type {
+  BillingSummary,
+  DtrGrid,
+  PortalBill,
+  PortalBillDetail,
+  PortalPayment,
+  StatementView,
   GuardDocument,
   GuardRow,
   ManpowerRequest,
@@ -239,3 +245,26 @@ export const useNotificationHistory = () =>
 
 /** Marks the given notifications (or all of them, with no ids) as read. */
 export const useMarkNotificationsRead = () => useAction((ids: string[] | null) => bff("notifications/read", { method: "POST", json: { ids } }), [NOTIFICATIONS_KEY]);
+
+// ---- billing ----
+
+export const BILLING_KEY = ["billing"] as const;
+
+export const useBillingSummary = () => useQuery({ queryKey: [...BILLING_KEY, "summary"], queryFn: () => bff<BillingSummary>("billing/summary") });
+
+export const useBills = () => useQuery({ queryKey: [...BILLING_KEY, "bills"], queryFn: () => bff<PortalBill[]>("billing/bills") });
+
+export const useBill = (id: string | null) =>
+  useQuery({ queryKey: [...BILLING_KEY, "bill", id], queryFn: () => bff<PortalBillDetail>(`billing/bills/${id}`), enabled: !!id });
+
+export const usePortalPayments = (enabled: boolean) =>
+  useQuery({ queryKey: [...BILLING_KEY, "payments"], queryFn: () => bff<PortalPayment[]>("billing/payments"), enabled });
+
+export const useStatement = (range: { from: string; to: string }) =>
+  useQuery({ queryKey: [...BILLING_KEY, "statement", range], queryFn: () => bff<StatementView>(`billing/statement${toQuery(range)}`) });
+
+// ---- time log grid ----
+
+export const useDtrGrid = (filters: { from: string; to: string; siteId?: string; guard?: string }, enabled: boolean) =>
+  useQuery({ queryKey: ["dtr", "grid", filters], queryFn: () => bff<DtrGrid>(`dtr/grid${toQuery(filters)}`), enabled });
+

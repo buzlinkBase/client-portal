@@ -6,10 +6,12 @@ import { Alert, Button, Collapse, DatePicker, Drawer, Empty, Input, Pagination, 
 import dayjs, { type Dayjs } from "dayjs";
 import Link from "next/link";
 import { useState } from "react";
+import { BillingCard } from "@/components/billing-card";
 import { Card, Tile } from "@/components/blocks";
 import { LazySection } from "@/components/lazy-section";
 import { CoverageMatrix, HeadcountChart, type HeadcountRow } from "@/components/headcount-chart";
 import { TrendChart } from "@/components/trend-chart";
+import { P, can } from "@/lib/permissions";
 import { LIVE_KEY, useLiveToday, useLiveTrends, useSites } from "@/lib/queries";
 import type { GuardLiveStatus, LiveGuard, LivePunch, LiveShift, LiveToday, SessionUser, ShiftPhase } from "@/lib/types";
 import { guardLink, timeLogsLink } from "./analytics/analytics-shared";
@@ -466,6 +468,7 @@ export function DashboardView({ me }: { me: SessionUser }) {
         </div>
 
         <div className="flex flex-col gap-4">
+          {can(me, P.invoicesView) ? <BillingCard /> : null}
           <Card title="Missing from their post">
             {(data?.missing ?? []).length === 0 ? (
               <Empty description="Everyone deployed is accounted for" />
