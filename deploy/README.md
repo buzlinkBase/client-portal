@@ -4,7 +4,7 @@
 browser ──https──> portal.<domain>      (web droplet: Caddy -> front:3300)
    │                     │ server-side calls to /api/v1/portal, X-Forwarded-For = visitor
    │                     v
-   └──wss (live hub)──> hrms-api        (deployed from the hrms-api repo; hub at /hubs/portal)
+   └──wss (live hub)──> hrms-api        (deployed from `../../api/hrms-api`; hub at /hubs/portal)
 ```
 
 The portal's API is **hrms-api**: it reads the HRIS tables directly, so there is no separate portal API or database to deploy.
@@ -17,7 +17,7 @@ pushes the web image, then SSHes into the web droplet and restarts it. **Actions
 
 | Kind | Name | Value |
 |---|---|---|
-| Secret | `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` | Same as hrms-api / tenantstore |
+| Secret | `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` | Same as `api/hrms-api` / `api/tenant` |
 | Secret | `FRONT_DROPLET_HOST` | Web droplet's IP |
 | Secret | `DROPLET_USER` | SSH user on the droplet (must be able to run `docker`) |
 | Secret | `FRONT_DROPLET_SSH_KEY` | Private key whose public half is in the droplet's `~/.ssh/authorized_keys` |
