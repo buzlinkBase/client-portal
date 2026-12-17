@@ -1,8 +1,10 @@
 "use client";
 
-import { PlusOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { App, Button, Checkbox, Form, Input, Modal, Table, Tag } from "antd";
 import { useMemo, useState } from "react";
+import { PageHeader } from "@/components/page-header";
+import { RowAction } from "@/components/row-action";
 import { useCreateRole, useDeleteRole, usePermissionCatalog, useRoles, useUpdateRole } from "@/lib/queries";
 import type { PermissionInfo, PortalRole } from "@/lib/types";
 
@@ -66,15 +68,20 @@ export function RolesView({ canEdit }: { canEdit: boolean }) {
   }
 
   return (
-    <div className="rounded-xl bg-white p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="m-0 text-xl font-semibold">Roles</h1>
-        {canEdit ? (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => open("new")}>
-            New role
-          </Button>
-        ) : null}
-      </div>
+    <div className="cp-card p-4 sm:p-6">
+      <PageHeader
+        title="Roles"
+        description="What your people may see and do in the portal."
+        actions={
+          <>
+            {canEdit ? (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => open("new")}>
+                New role
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       <Table<PortalRole>
         rowKey="id"
@@ -94,17 +101,13 @@ export function RolesView({ canEdit }: { canEdit: boolean }) {
           },
           { title: "Permissions", render: (_, r) => <span className="text-sm text-gray-600">{r.permissions.map(describe).join(", ") || "None"}</span> },
           {
-            title: "",
+            title: "Actions",
             align: "right",
             render: (_, r) =>
               canEdit && !r.isBuiltIn ? (
                 <div className="flex justify-end gap-2">
-                  <Button size="small" onClick={() => open(r)}>
-                    Edit
-                  </Button>
-                  <Button size="small" danger onClick={() => confirmDelete(r)}>
-                    Delete
-                  </Button>
+                  <RowAction title="Edit" icon={<EditOutlined />} onClick={() => open(r)} />
+                  <RowAction title="Delete" danger icon={<DeleteOutlined />} onClick={() => confirmDelete(r)} />
                 </div>
               ) : null,
           },

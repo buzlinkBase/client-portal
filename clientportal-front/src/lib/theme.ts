@@ -20,7 +20,7 @@ export interface PortalTheme {
 }
 
 export const THEMES: readonly PortalTheme[] = [
-  { id: "teal", label: "Light", mode: "light", primary: "#22B593", canvas: "#f3fbf8", surface: "#ffffff" },
+  { id: "teal", label: "Light", mode: "light", primary: "#22B593", canvas: "#ffffff", surface: "#ffffff" },
   { id: "dark", label: "Dark", mode: "dark", primary: "#1DA081", canvas: "#111113", surface: "#1c1c1e" },
 ];
 

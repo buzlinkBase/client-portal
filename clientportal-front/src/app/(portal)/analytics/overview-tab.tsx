@@ -1,9 +1,13 @@
 "use client";
 
+import { ClockCircleOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Progress, Rate, Skeleton, Table } from "antd";
 import dayjs from "dayjs";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { BarList } from "@/components/bar-list";
 import { useMemo } from "react";
+import { RowAction } from "@/components/row-action";
 import { Card, CompareTile } from "@/components/blocks";
 import { LazySection } from "@/components/lazy-section";
 import { SeriesChart, type Series } from "@/components/series-chart";
@@ -12,6 +16,7 @@ import {
   useAnalyticsBreakdown,
   useAnalyticsDays,
   useAnalyticsRatings,
+  useAnalyticsPosts,
   useAnalyticsSites,
   useAnalyticsSummary,
 } from "@/lib/queries";
@@ -57,8 +62,12 @@ export function OverviewTab({ filters, onShowLonger }: { filters: AnalyticsFilte
         <BreakdownSection filters={filters} />
       </LazySection>
 
-      <LazySection title="Sites">
+      <LazySection title="Properties">
         <SitesSection filters={filters} />
+      </LazySection>
+
+      <LazySection title="Post locations">
+        <PostsSection filters={filters} />
       </LazySection>
 
       <LazySection title="Your service ratings">
@@ -180,10 +189,13 @@ function BreakdownSection({ filters }: { filters: AnalyticsFilters }) {
   );
 }
 
+/** The site id the server gives days that belong to none of the client's properties. */
+const NO_PROPERTY = "00000000-0000-0000-0000-000000000000";
+
 function SitesSection({ filters }: { filters: AnalyticsFilters }) {
   const sites = useAnalyticsSites(filters);
   return (
-    <Card title="Sites">
+    <Card title="Properties">
       {sites.isError ? (
         <Alert type="error" showIcon title={failure(sites.error)} />
       ) : (
@@ -194,9 +206,9 @@ function SitesSection({ filters }: { filters: AnalyticsFilters }) {
           dataSource={sites.data ?? []}
           pagination={false}
           scroll={{ x: "max-content" }}
-          locale={{ emptyText: <Empty description="No time logs at any site in this range." /> }}
+          locale={{ emptyText: <Empty description="No time logs at any property in this range." /> }}
           columns={[
-            { title: "Site", dataIndex: "siteName" },
+            { title: "Property", render: (_, s) => (s.siteId === NO_PROPERTY ? s.siteName : <Link href={timeLogsLink({ ...filters, siteId: s.siteId })}>{s.siteName}</Link>) },
             { title: "Day records", align: "right", render: (_, s) => <Change now={s.current.records} before={s.previous.records} goodWhen="up" /> },
             { title: "Regular hrs", align: "right", render: (_, s) => <Change now={s.current.regularHours} before={s.previous.regularHours} goodWhen="up" decimals={1} /> },
             { title: "Overtime hrs", align: "right", render: (_, s) => <Change now={s.current.overtimeHours} before={s.previous.overtimeHours} goodWhen="down" decimals={1} /> },
@@ -206,13 +218,45 @@ function SitesSection({ filters }: { filters: AnalyticsFilters }) {
               title: "Actions",
               align: "right",
               fixed: "right",
-              render: (_, s) => (
-                <Button size="small" href={timeLogsLink({ ...filters, siteId: s.siteId })}>
-                  Time logs
-                </Button>
-              ),
+              render: (_, s) => (s.siteId === NO_PROPERTY ? null : <RowAction title="Time logs" icon={<ClockCircleOutlined />} href={timeLogsLink({ ...filters, siteId: s.siteId })} />),
             },
           ]}
+        />
+      )}
+    </Card>
+  );
+}
+
+/** Hours worked at each post location, split into regular and overtime; a row opens its property's time logs. */
+function PostsSection({ filters }: { filters: AnalyticsFilters }) {
+  const router = useRouter();
+  const posts = useAnalyticsPosts(filters);
+  const worked = (posts.data ?? []).filter((p) => p.current.records > 0);
+  return (
+    <Card title="Hours per post location" extra={<span className="text-xs text-gray-500">Blue: regular · Amber: overtime</span>}>
+      {posts.isError ? (
+        <Alert type="error" showIcon title={failure(posts.error)} />
+      ) : !posts.data ? (
+        <Skeleton active paragraph={{ rows: 3 }} title={false} />
+      ) : worked.length === 0 ? (
+        <Empty description="No posted time logs at any post location in this range." />
+      ) : (
+        <BarList
+          label="Regular and overtime hours per post location"
+          rows={worked.map((p) => ({
+            key: `${p.siteId}:${p.postId}`,
+            label: `${p.postName} · ${p.siteName}`,
+            segments: [
+              { value: p.current.regularHours, fill: "fill-sky-500" },
+              { value: p.current.overtimeHours, fill: "fill-amber-500" },
+            ],
+            display: (p.current.regularHours + p.current.overtimeHours).toFixed(1),
+          }))}
+          onSelect={(key) => {
+            const siteId = worked.find((p) => `${p.siteId}:${p.postId}` === key)?.siteId;
+            // No property to narrow to: the time logs of every property.
+            router.push(timeLogsLink({ ...filters, siteId: siteId === NO_PROPERTY ? undefined : siteId }));
+          }}
         />
       )}
     </Card>

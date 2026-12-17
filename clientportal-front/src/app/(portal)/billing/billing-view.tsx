@@ -4,6 +4,8 @@ import { EyeOutlined, FileExcelOutlined, FilePdfOutlined, ReloadOutlined, Search
 import { Alert, Button, Drawer, Empty, Input, Segmented, Spin, Table, Tabs, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useMemo, useState } from "react";
+import { PageHeader } from "@/components/page-header";
+import { RowAction } from "@/components/row-action";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
 import { peso } from "@/lib/format";
 import { P, can } from "@/lib/permissions";
@@ -133,22 +135,16 @@ export function BillingView({ me }: { me: SessionUser }) {
                 ),
               },
               {
-                title: "",
+                title: "Actions",
                 align: "right",
                 fixed: "right",
                 render: (_, b) => (
                   <div className="flex justify-end gap-1">
-                    <Button size="small" icon={<EyeOutlined />} onClick={() => setOpenId(b.id)}>
-                      View
-                    </Button>
+                    <RowAction title="View" icon={<EyeOutlined />} onClick={() => setOpenId(b.id)} />
                     {canDownload ? (
                       <>
-                        <Button size="small" icon={<FilePdfOutlined />} href={fileUrl(`billing/bills/${b.id}/bill.pdf`)} target="_blank" rel="noopener">
-                          PDF
-                        </Button>
-                        <Button size="small" icon={<FileExcelOutlined />} href={fileUrl(`billing/bills/${b.id}/bill.xlsx`)}>
-                          Excel
-                        </Button>
+                        <RowAction title="PDF" icon={<FilePdfOutlined />} href={fileUrl(`billing/bills/${b.id}/bill.pdf`)} target="_blank" rel="noopener" />
+                        <RowAction title="Excel" icon={<FileExcelOutlined />} href={fileUrl(`billing/bills/${b.id}/bill.xlsx`)} />
                       </>
                     ) : null}
                   </div>
@@ -175,23 +171,25 @@ export function BillingView({ me }: { me: SessionUser }) {
         />
       ) : null}
 
-      <div className="rounded-xl bg-white p-4 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-start gap-3">
-          <div className="mr-auto">
-            <h1 className="m-0 text-xl font-semibold">Billing</h1>
-            <p className="m-0 text-sm text-gray-500">The bills the agency issued to you, what is left to pay, and your statement of account.</p>
-          </div>
-          <Button
-            icon={<ReloadOutlined />}
-            loading={summary.isFetching || bills.isFetching}
-            onClick={() => {
-              void summary.refetch();
-              void bills.refetch();
-            }}
-          >
-            Refresh
-          </Button>
-        </div>
+      <div className="cp-card p-4 sm:p-6">
+        <PageHeader
+          title="Billing"
+          description={<>The bills the agency issued to you, what is left to pay, and your statement of account.</>}
+          actions={
+            <>
+              <Button
+                icon={<ReloadOutlined />}
+                loading={summary.isFetching || bills.isFetching}
+                onClick={() => {
+                  void summary.refetch();
+                  void bills.refetch();
+                }}
+              >
+                Refresh
+              </Button>
+            </>
+          }
+        />
 
         {summary.isLoading ? <Spin /> : null}
         {s ? (

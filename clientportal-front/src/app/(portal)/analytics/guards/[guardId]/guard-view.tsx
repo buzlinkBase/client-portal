@@ -60,14 +60,14 @@ export function GuardView({ guardId }: { guardId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-xl bg-white p-4 sm:p-6">
+      <div className="cp-card p-4 sm:p-6">
         <Link href={back} className="text-sm">
           <ArrowLeftOutlined /> All guards
         </Link>
         <h1 className="mt-2 mb-0 text-xl font-semibold">{data?.summary.guardName ?? "Guard"}</h1>
         <p className="mt-0 mb-4 text-sm text-gray-500">
           {data?.summary.guardCode ? `${data.summary.guardCode} · ` : ""}
-          {span(filters.from, filters.to)} at your sites
+          {span(filters.from, filters.to)} at your properties
         </p>
         <AnalyticsFilterBar />
       </div>
@@ -96,7 +96,7 @@ export function GuardView({ guardId }: { guardId: string }) {
               <Tile label="Flagged by checks" value={data.summary.anomalies} tone={data.summary.anomalies > 0 ? "warn" : undefined} />
             </div>
             {data.days.length === 0 ? (
-              <Empty className="mt-4" description="No days at your sites in this range. Pick a longer range above." />
+              <Empty className="mt-4" description="No days at your properties in this range. Pick a longer range above." />
             ) : null}
           </Card>
 
@@ -124,7 +124,7 @@ export function GuardView({ guardId }: { guardId: string }) {
                     locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No days worked." /> }}
                     columns={[
                       {
-                        title: "Site · post",
+                        title: "Property · post location",
                         render: (_, p) => (
                           <div>
                             <Link href={timeLogsLink({ ...filters, siteId: p.siteId }, { guard: data.summary.guardName })}>{p.siteName}</Link>
@@ -195,7 +195,7 @@ function DayTable({ days }: { days: GuardDay[] }) {
           ),
         },
         {
-          title: "Site · post",
+          title: "Property · post location",
           render: (_, d) => (
             <div>
               <div>{d.siteName}</div>

@@ -67,7 +67,7 @@ export function GuardsTab({ filters }: { filters: AnalyticsFilters }) {
             rowClassName={(g) => (g.onTimeRate !== null && g.onTimeRate < LOW_ON_TIME) || g.absences > 0 ? "row-warn" : ""}
             onRow={(g) => ({ onClick: () => router.push(guardLink(g.guardId, filters)) })}
             locale={{
-              emptyText: <Empty description={guards.data?.length ? "No guards match the search." : "No guard worked your sites in this range."} />,
+              emptyText: <Empty description={guards.data?.length ? "No guards match the search." : "No guard worked your properties in this range."} />,
             }}
             columns={[
               {
@@ -105,7 +105,7 @@ export function GuardsTab({ filters }: { filters: AnalyticsFilters }) {
               { title: "Regular hrs", align: "right", sorter: (a, b) => a.regularHours - b.regularHours, render: (_, g) => g.regularHours.toFixed(1) },
               { title: "OT hrs", align: "right", sorter: (a, b) => a.overtimeHours - b.overtimeHours, render: (_, g) => g.overtimeHours.toFixed(1) },
               { title: "Flagged by checks", dataIndex: "anomalies", align: "right", sorter: (a, b) => a.anomalies - b.anomalies },
-              { title: "Sites", dataIndex: "sites", align: "right" },
+              { title: "Properties", dataIndex: "sites", align: "right" },
             ]}
           />
         )}

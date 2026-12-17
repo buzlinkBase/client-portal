@@ -4,7 +4,9 @@ import { Alert, Empty, Progress, Skeleton, Table, Tag } from "antd";
 import dayjs from "dayjs";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BarList } from "@/components/bar-list";
 import { Card, RateTile, Tile } from "@/components/blocks";
+import { CoverageFigure } from "@/components/coverage-figure";
 import { LazySection } from "@/components/lazy-section";
 import { SeriesChart, type Series } from "@/components/series-chart";
 import { type AnalyticsFilters, useCompliance, useCoverage, usePunctuality, useResponsiveness } from "@/lib/queries";
@@ -12,8 +14,13 @@ import type { PerformanceCoverage } from "@/lib/types";
 import { amount, failure, span, timeLogsLink } from "./analytics-shared";
 
 const COVERAGE: Series[] = [
-  { key: "required", label: "Required", fill: "fill-gray-300", swatch: "bg-gray-300" },
+  { key: "required", label: "Due", fill: "fill-gray-300", swatch: "bg-gray-300" },
   { key: "filled", label: "Filled", fill: "fill-emerald-500", swatch: "bg-emerald-500" },
+];
+
+const CONTRACT: Series[] = [
+  { key: "required", label: "Required", fill: "fill-gray-300", swatch: "bg-gray-300" },
+  { key: "filled", label: "Deployed (regular)", fill: "fill-sky-500", swatch: "bg-sky-500" },
 ];
 
 const WEEKS: Series[] = [
@@ -28,6 +35,7 @@ const WEEKS: Series[] = [
 export function PerformanceTab({ filters }: { filters: AnalyticsFilters }) {
   return (
     <>
+      <ContractSection filters={filters} />
       <CoverageSection filters={filters} />
       <LazySection title="Punctuality and attendance" tall>
         <PunctualitySection filters={filters} />
@@ -42,6 +50,47 @@ export function PerformanceTab({ filters }: { filters: AnalyticsFilters }) {
   );
 }
 
+/** Deployed against the contracted number, day by day: the agency's record. It shares the coverage section's call. */
+function ContractSection({ filters }: { filters: AnalyticsFilters }) {
+  const coverage = useCoverage(filters);
+  const days = coverage.data?.contract ?? [];
+  const contracted = days.filter((d) => d.required !== null);
+  if (!coverage.data) return <Pending title="Contract coverage" error={coverage.isError ? coverage.error : undefined} />;
+
+  const last = days.at(-1);
+  const shortDays = contracted.filter((d) => (d.short ?? 0) > 0).length;
+  const rate = contracted.length
+    ? contracted.reduce((sum, d) => sum + Math.min(1, d.regular / Math.max(1, d.required ?? 1)), 0) / contracted.length
+    : null;
+
+  return (
+    <Card title="Contract coverage" extra={<span className="text-xs text-gray-500">All properties · {span(filters.from, filters.to)}</span>}>
+      {contracted.length === 0 ? (
+        <Empty description="No required number of guards is set for your contract." />
+      ) : (
+        <>
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Tile label="Average contract filled" value={rate === null ? "—" : `${Math.round(rate * 100)}%`} />
+            <Tile label="Days short of contract" value={shortDays} tone={shortDays > 0 ? "bad" : "good"} />
+            <Tile label="Latest: short by" value={last?.short ?? "—"} tone={last?.short ? "bad" : "good"} />
+            <Tile label="Latest: reliever · augmentation" value={last ? `${last.reliever} · ${last.augmentation}` : "—"} />
+          </div>
+          <SeriesChart
+            series={CONTRACT}
+            label="Required and deployed guards per day"
+            points={contracted.map((d) => ({
+              key: d.date,
+              label: dayjs(d.date).format("MMM D"),
+              title: `${dayjs(d.date).format("ddd, MMM D")} · reliever ${d.reliever} · augmentation ${d.augmentation}`,
+              values: { required: d.required ?? 0, filled: d.regular },
+            }))}
+          />
+        </>
+      )}
+    </Card>
+  );
+}
+
 /** A section's frame while it loads or when it fails. */
 function Pending({ title, error, rows = 4 }: { title: string; error?: unknown; rows?: number }) {
   return (
@@ -52,7 +101,7 @@ function Pending({ title, error, rows = 4 }: { title: string; error?: unknown; r
 function CoverageSection({ filters }: { filters: AnalyticsFilters }) {
   const coverage = useCoverage(filters);
   const data = coverage.data;
-  if (!data) return <Pending title="Coverage of your posts" error={coverage.error} rows={6} />;
+  if (!data) return <Pending title="Coverage of your post locations" error={coverage.error} rows={6} />;
 
   const points = data.days.map((d) => ({
     label: dayjs(d.date).format("MMM D"),
@@ -61,19 +110,37 @@ function CoverageSection({ filters }: { filters: AnalyticsFilters }) {
   }));
 
   return (
-    <Card title="Coverage of your posts" extra={<span className="text-xs text-gray-500">{span(filters.from, filters.to)}</span>}>
+    <Card title="Coverage of your post locations" extra={<span className="text-xs text-gray-500">{span(filters.from, filters.to)}</span>}>
       {data.shifts === 0 ? (
-        <Empty description="No contracted shifts in this range. Coverage appears once the agency sets your posts' manning or schedules guards." />
+        <Empty description="No deployed guard was due in this range. Coverage appears once your agency deploys guards." />
       ) : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <RateTile href={timeLogsLink(filters)} label="Posts filled" rate={data.fillRate} previous={data.previousFillRate} goodWhen="up" />
-            <Tile href={timeLogsLink(filters)} label="Guard-shifts required" value={data.required} />
+            <RateTile href={timeLogsLink(filters)} label="Post locations filled" rate={data.fillRate} previous={data.previousFillRate} goodWhen="up" />
+            <Tile href={timeLogsLink(filters)} label="Guard-shifts due" value={data.required} />
             <Tile label="Filled" value={data.filled} />
             <Tile href={timeLogsLink(filters)} label="Short-staffed shifts" value={data.shortShifts} tone={data.shortShifts > 0 ? "bad" : "good"} />
           </div>
-          <SeriesChart series={COVERAGE} points={points} label="Guards required and filled per day" />
+          <SeriesChart series={COVERAGE} points={points} label="Guards due and filled per day" />
           <SiteCoverageTable sites={data.sites} filters={filters} />
+          {(data.posts?.length ?? 0) > 0 ? (
+            <div className="mt-4">
+              <h3 className="m-0 mb-1 text-sm font-semibold">Coverage by post location</h3>
+              <p className="mt-0 mb-2 text-xs text-gray-500">Green: guard-shifts filled · Red: due but not filled</p>
+              <BarList
+                label="Guard-shifts filled per post location"
+                rows={data.posts!.map((p) => ({
+                  key: p.postId,
+                  label: `${p.postName} · ${p.siteName}`,
+                  segments: [
+                    { value: p.filled, fill: "fill-emerald-500" },
+                    { value: p.required - p.filled, fill: "fill-red-400" },
+                  ],
+                  display: `${p.filled} / ${p.required}`,
+                }))}
+              />
+            </div>
+          ) : null}
         </>
       )}
     </Card>
@@ -91,7 +158,7 @@ function SiteCoverageTable({ sites, filters }: { sites: PerformanceCoverage["sit
       scroll={{ x: "max-content" }}
       columns={[
         {
-          title: "Site",
+          title: "Property",
           render: (_, s) => (
             <Link href={timeLogsLink({ ...filters, siteId: s.siteId })} className="font-medium">
               {s.siteName}
@@ -106,7 +173,7 @@ function SiteCoverageTable({ sites, filters }: { sites: PerformanceCoverage["sit
                 size="small"
                 percent={Math.round((s.fillRate ?? 0) * 100)}
                 status={s.shortShifts > 0 ? "exception" : "normal"}
-                format={() => `${s.filled} / ${s.required}`}
+                format={() => <CoverageFigure present={s.filled} required={s.required} presentLabel="filled" requiredLabel="due" />}
               />
             </div>
           ),

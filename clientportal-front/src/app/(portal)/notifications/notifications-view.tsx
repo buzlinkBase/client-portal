@@ -5,6 +5,7 @@ import { Button, Empty, Input, List, Segmented, Select, Spin } from "antd";
 import dayjs from "dayjs";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
+import { PageHeader } from "@/components/page-header";
 import { useMarkNotificationsRead, useNotificationHistory } from "@/lib/queries";
 import type { PortalNotification } from "@/lib/types";
 import { useUrlFilters } from "@/lib/use-url-filters";
@@ -36,13 +37,18 @@ export function NotificationsView() {
   }
 
   return (
-    <div className="rounded-xl bg-white p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="m-0 text-xl font-semibold">Notifications</h1>
-        <Button disabled={!history.data?.unread} onClick={() => markRead.mutate(null)}>
-          Mark all read
-        </Button>
-      </div>
+    <div className="cp-card p-4 sm:p-6">
+      <PageHeader
+        title="Notifications"
+        description="Everything you have been told about, newest first."
+        actions={
+          <>
+            <Button disabled={!history.data?.unread} onClick={() => markRead.mutate(null)}>
+              Mark all read
+            </Button>
+          </>
+        }
+      />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Input

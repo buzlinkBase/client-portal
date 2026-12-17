@@ -4,6 +4,7 @@ import { PushpinFilled, SearchOutlined } from "@ant-design/icons";
 import { Button, Empty, Input, Segmented, Spin } from "antd";
 import dayjs from "dayjs";
 import { useMemo } from "react";
+import { PageHeader } from "@/components/page-header";
 import { useNotices } from "@/lib/queries";
 import { useUrlFilters } from "@/lib/use-url-filters";
 
@@ -24,9 +25,9 @@ export function NoticesView() {
 
   return (
     <div className="flex flex-col gap-3">
-      <h1 className="m-0 text-xl font-semibold">Notices</h1>
+      <PageHeader title="Notices" description="Announcements from your agency." />
       {total > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white p-3">
+        <div className="flex flex-wrap items-center gap-2 cp-card p-3">
           <Input
             allowClear
             className="max-w-sm"
@@ -53,19 +54,19 @@ export function NoticesView() {
       ) : null}
       {notices.isLoading ? <Spin /> : null}
       {!notices.isLoading && total === 0 ? (
-        <div className="rounded-xl bg-white p-6">
+        <div className="cp-card p-6">
           <Empty description="No notices right now." />
         </div>
       ) : null}
       {total > 0 && visible.length === 0 ? (
-        <div className="rounded-xl bg-white p-6">
+        <div className="cp-card p-6">
           <Empty description="No notices match these filters.">
             <Button onClick={clear}>Clear filters</Button>
           </Empty>
         </div>
       ) : null}
       {visible.map((n) => (
-        <article key={n.id} className="rounded-xl bg-white p-4 sm:p-6">
+        <article key={n.id} className="cp-card p-4 sm:p-6">
           <h2 className="m-0 text-base font-semibold">
             {n.pinned ? <PushpinFilled className="mr-1 text-primary" /> : null}
             {n.title}

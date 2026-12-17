@@ -2,6 +2,7 @@
 
 import { ConfigProvider, theme as antdTheme, type ThemeConfig } from "antd";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import type { BrandPalette } from "@/lib/brand-palette";
 import { THEME_COOKIE, themeOf, type PortalTheme, type ThemeId } from "@/lib/theme";
 
 interface ThemeContextValue {
@@ -40,22 +41,90 @@ const DARK_NEUTRALS = {
   colorBorderSecondary: "#2e2e32",
 };
 
-/** How a theme looks to Ant Design: its light or dark algorithm, the brand color, the surfaces and the HRIS's neutrals. */
-function antdConfig(theme: PortalTheme): ThemeConfig {
+/** The light neutrals tinted with the agency's colour instead of teal, as the HRIS does. */
+function brandNeutrals(brand: BrandPalette): typeof LIGHT_NEUTRALS {
+  const tint = (alpha: number) => `rgba(${brand.rgb}, ${alpha})`;
+  return {
+    colorText: brand.textBase,
+    colorTextSecondary: brand.textSecondary,
+    colorTextTertiary: brand.textMuted,
+    colorTextQuaternary: brand.textQuaternary,
+    colorTextDisabled: brand.textQuaternary,
+    colorTextPlaceholder: brand.textPlaceholder,
+    colorBorder: brand.borderChip,
+    colorBorderSecondary: brand.borderSubtle,
+    colorSplit: tint(0.12),
+    colorFill: tint(0.14),
+    colorFillSecondary: tint(0.09),
+    colorFillTertiary: tint(0.06),
+    colorFillQuaternary: tint(0.03),
+    colorBgContainerDisabled: brand.bgDisabled,
+  };
+}
+
+/** How a theme looks to Ant Design: the HRIS's component tokens (its App.tsx), so the two apps look alike. */
+export function antdConfig(theme: PortalTheme, brand?: BrandPalette): ThemeConfig {
   const dark = theme.mode === "dark";
+  const primary = brand?.primary ?? theme.primary;
+  const rgb = brand?.rgb ?? (dark ? "29, 160, 129" : "34, 181, 147");
+  const neutrals = dark ? DARK_NEUTRALS : brand ? brandNeutrals(brand) : LIGHT_NEUTRALS;
+  // The brand color at a given strength, for brand-tinted shadows and focus rings.
+  const tint = (alpha: number) => `rgba(${rgb}, ${alpha})`;
+  const chrome = dark ? "#161618" : "#ffffff";
+  // Dark mode: fields stay neutral at rest and on hover; the brand only marks the focused one.
+  const field = { borderRadius: 10, controlHeight: 38, ...(dark ? { hoverBorderColor: "#4a4a4f", activeBorderColor: primary } : {}) };
   return {
     algorithm: dark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
     token: {
-      colorPrimary: theme.primary,
-      borderRadius: 8,
+      ...neutrals,
+      colorPrimary: primary,
+      colorSuccess: primary,
+      colorLink: primary,
       colorBgLayout: theme.canvas,
-      ...(dark ? DARK_NEUTRALS : LIGHT_NEUTRALS),
-      // The default light surface is already white; the dark theme names its own so cards, the header and menus agree with the page.
-      ...(dark ? { colorBgContainer: theme.surface, colorBgElevated: theme.surface } : {}),
+      colorBgContainer: theme.surface,
+      ...(dark ? { colorBgElevated: theme.surface } : {}),
+      borderRadius: 10,
+      fontFamily: "var(--font-poppins), ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif",
+      boxShadow: dark ? "0 12px 32px rgba(0, 0, 0, 0.45)" : `0 12px 32px ${tint(0.14)}`,
+      boxShadowSecondary: dark ? "0 8px 20px rgba(0, 0, 0, 0.35)" : `0 8px 20px ${tint(0.1)}`,
     },
     components: {
-      Layout: { bodyBg: theme.canvas, headerBg: theme.surface, siderBg: theme.surface },
-      Menu: { itemBg: theme.surface },
+      Layout: { bodyBg: theme.canvas, headerBg: chrome, siderBg: chrome },
+      Menu: {
+        itemBg: chrome,
+        ...(dark ? {} : { subMenuItemBg: "#ffffff" }),
+        itemHeight: 38,
+        itemMarginBlock: 2,
+        itemMarginInline: 8,
+        itemColor: dark ? "#e5e5ea" : (brand?.textBase ?? "#17352f"),
+        itemHoverBg: dark ? "#2a2a2d" : (brand?.bgHover ?? "#edfaf6"),
+        itemHoverColor: primary,
+        itemSelectedBg: brand?.bgSelected ?? (dark ? "#16352e" : "#e6f8f2"),
+        itemSelectedColor: primary,
+        itemBorderRadius: 10,
+        subMenuItemBorderRadius: 10,
+        activeBarHeight: 0,
+        activeBarBorderWidth: 0,
+      },
+      Card: { borderRadiusLG: 18 },
+      Button: { borderRadius: 10, controlHeight: 38, fontWeight: 600, primaryShadow: dark ? "none" : `0 8px 20px ${tint(0.22)}` },
+      Input: { ...field, activeShadow: `0 0 0 3px ${tint(dark ? 0.18 : 0.14)}` },
+      InputNumber: field,
+      Select: field,
+      DatePicker: field,
+      Table: {
+        borderRadius: 12,
+        headerBg: dark ? "#26262a" : "#ffffff",
+        headerColor: dark ? "#e5e5ea" : (brand?.tableHeaderColor ?? "#1d6b59"),
+        headerSplitColor: "transparent",
+        rowHoverBg: dark ? "#252528" : (brand?.bgDisabled ?? "#f3fbf8"),
+        borderColor: dark ? "#2e2e32" : (brand?.borderSubtle ?? "#dcf3ec"),
+        cellPaddingBlock: 12,
+      },
+      Tabs: { itemSelectedColor: primary, itemHoverColor: primary, inkBarColor: primary },
+      Tag: { borderRadiusSM: 999 },
+      Modal: { borderRadiusLG: 16 },
+      Dropdown: { borderRadiusLG: 12 },
     },
   };
 }

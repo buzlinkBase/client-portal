@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { AgencyTheme } from "@/components/agency-theme";
 import { PortalShell } from "@/components/portal-shell";
 import { AGENCY_COOKIE, agencyIdOf, brandingOf } from "@/server/branding";
 import { hrisOrigin } from "@/server/hris";
@@ -26,9 +27,12 @@ function hrisSignInUrl(): string | undefined {
 export default async function PortalLayout({ children }: { children: ReactNode }) {
   const session = await openSession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!session) redirect("/login");
+  const branding = await agencyBranding();
   return (
-    <PortalShell user={session.user} clients={session.clients} hrisUrl={hrisSignInUrl()} branding={await agencyBranding()}>
-      {children}
-    </PortalShell>
+    <AgencyTheme color={branding?.primaryColor}>
+      <PortalShell user={session.user} clients={session.clients} hrisUrl={hrisSignInUrl()} branding={branding}>
+        {children}
+      </PortalShell>
+    </AgencyTheme>
   );
 }
