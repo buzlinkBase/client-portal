@@ -80,7 +80,7 @@ jobs:
             ${{ env.FRONT_IMAGE }}:latest
             ${{ env.FRONT_IMAGE }}:${{ github.sha }}
           build-args: |
-            PORTAL_HUB_URL=${{ secrets.PORTAL_HUB_URL }}  # <-- Updated to secrets
+            PORTAL_HUB_URL=${{ secrets.PORTAL_HUB_URL }}
           cache-from: type=gha,scope=front
           cache-to: type=gha,scope=front,mode=max
 
@@ -96,7 +96,7 @@ jobs:
             cd "/opt/hris-react/hris-deployment"
 
             docker compose pull client-portal
-            docker compose up -d --no-deps front
+            docker compose up -d --no-deps client-portal
 
             echo "Waiting for the web app..."
             for i in $(seq 1 30); do
@@ -108,5 +108,5 @@ jobs:
               sleep 2
             done
             echo "Web app did not come up in time." >&2
-            docker compose logs --tail=100 front
+            docker compose logs --tail=100 client-portal
             exit 1
