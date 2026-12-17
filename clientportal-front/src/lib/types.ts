@@ -44,7 +44,6 @@ export interface PortalUser {
   invitePending: boolean;
   lastLoginAt: string | null;
   roleIds: string[];
-  siteIds: string[];
 }
 
 export interface PortalRole {
@@ -444,7 +443,6 @@ export interface InviteUserInput {
   email: string;
   fullName: string;
   roleIds: string[];
-  siteIds: string[];
   makeClientAdmin: boolean;
 }
 

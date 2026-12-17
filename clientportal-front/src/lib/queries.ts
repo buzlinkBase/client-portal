@@ -205,9 +205,6 @@ export const useResetAccess = () => useAction((id: string) => bff(`users/${id}/r
 export const useAssignRoles = () =>
   useAction((v: { id: string; roleIds: string[] }) => bff<PortalUser>(`users/${v.id}/roles`, { method: "PUT", json: { roleIds: v.roleIds } }), [keys.users]);
 
-export const useAssignSites = () =>
-  useAction((v: { id: string; siteIds: string[] }) => bff<PortalUser>(`users/${v.id}/sites`, { method: "PUT", json: { siteIds: v.siteIds } }), [keys.users]);
-
 export const useSetActive = () =>
   useAction((v: { id: string; active: boolean }) => bff<PortalUser>(`users/${v.id}/active`, { method: "PUT", json: { active: v.active } }), [keys.users]);
 
