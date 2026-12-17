@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { auth } from "@/lib/http";
 
-export function ForgotForm() {
+export function ForgotForm({ agency }: { agency?: string | null }) {
+  const signInHref = agency ? `/login?agency=${agency}` : "/login";
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,7 +29,7 @@ export function ForgotForm() {
       <div>
         <Alert type="success" showIcon title="If that email belongs to an account, a reset link is on its way." />
         <div className="mt-4 text-center text-sm">
-          <Link href="/login">Back to sign in</Link>
+          <Link href={signInHref}>Back to sign in</Link>
         </div>
       </div>
     );
@@ -44,7 +45,7 @@ export function ForgotForm() {
         Send reset link
       </Button>
       <div className="mt-4 text-center text-sm">
-        <Link href="/login">Back to sign in</Link>
+        <Link href={signInHref}>Back to sign in</Link>
       </div>
     </Form>
   );

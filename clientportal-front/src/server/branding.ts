@@ -1,4 +1,5 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { isValidHexColor } from "@/lib/brand-palette";
 import type { BrandingView } from "@/lib/types";
 import { ApiError, callApi } from "./api-client";
@@ -55,6 +56,11 @@ export async function brandingOf(agencyId: string | null): Promise<BrandingView 
     if (error instanceof ApiError && error.status === 404) known.set(agencyId, { at: Date.now(), view: null });
     return null;
   }
+}
+
+/** The brand for a signed-out page: a link may name the agency (?agency=...), otherwise it is the one this browser last signed in to. */
+export async function signedOutBranding(agency?: string): Promise<BrandingView | null> {
+  return brandingOf(agencyIdOf(agency) ?? agencyIdOf((await cookies()).get(AGENCY_COOKIE)?.value));
 }
 
 /** The id of the signed-in person's own agency (for the cookie), or null when HRIS has sent no brand. */

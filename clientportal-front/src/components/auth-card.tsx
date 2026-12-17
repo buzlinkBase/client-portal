@@ -9,7 +9,7 @@ export function AuthCard({ title, subtitle, branding, children }: { title: strin
       <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-6">
         <div className="cp-card w-full max-w-sm overflow-hidden">
           <div className="brand-chip flex items-center gap-3 px-8 py-5 text-white">
-            <BrandMark branding={branding} className="size-11 shrink-0" />
+            {branding?.logoUrl ? <BrandMark branding={branding} className="size-11 shrink-0" /> : null}
             <div className="min-w-0">
               {branding ? <div className="truncate text-base font-semibold">{branding.name}</div> : null}
               <span className="text-xs font-semibold tracking-widest text-white/85 uppercase">Client Portal</span>
