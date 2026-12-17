@@ -3,7 +3,7 @@ name: main-deploy
 on:
   push:
     branches:
-      - main
+      - main_no_need_we_use_vercel
   workflow_dispatch:
 
 concurrency:
