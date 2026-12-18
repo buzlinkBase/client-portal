@@ -3,6 +3,7 @@
 import { SearchOutlined } from "@ant-design/icons";
 import { App, Button, Empty, Input, Radio, Rate, Segmented, Select } from "antd";
 import { useMemo, useState } from "react";
+import { PageHeader } from "@/components/page-header";
 import { useGuardRows, useMyRatings, useSites, useSubmitRating } from "@/lib/queries";
 import { useUrlFilters } from "@/lib/use-url-filters";
 
@@ -58,9 +59,8 @@ export function RatingsView() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-xl bg-white p-4 sm:p-6">
-        <h1 className="m-0 mb-1 text-xl font-semibold">Rate our service</h1>
-        <p className="mt-0 mb-4 text-sm text-gray-500">Rate a site or a guard from 1 to 5 stars. Rating again this month replaces your earlier rating.</p>
+      <div className="cp-card p-4 sm:p-6">
+        <PageHeader title="Rate our service" description={<>Rate a property or a guard from 1 to 5 stars. Rating again this month replaces your earlier rating.</>} />
         <div className="flex max-w-xl flex-col gap-3">
           <Radio.Group
             value={kind}
@@ -69,11 +69,11 @@ export function RatingsView() {
               setTarget(undefined);
             }}
             options={[
-              { value: "site", label: "A site" },
+              { value: "site", label: "A property" },
               { value: "guard", label: "A guard" },
             ]}
           />
-          <Select showSearch optionFilterProp="label" placeholder={kind === "site" ? "Choose a site" : "Choose a guard"} value={target} options={options} onChange={setTarget} />
+          <Select showSearch optionFilterProp="label" placeholder={kind === "site" ? "Choose a property" : "Choose a guard"} value={target} options={options} onChange={setTarget} />
           <Rate value={stars} onChange={setStars} />
           <Input.TextArea rows={3} maxLength={1000} placeholder="Comments (optional)" value={comment} onChange={(e) => setComment(e.target.value)} />
           <Button type="primary" className="self-start" disabled={!target || stars < 1} loading={submit.isPending} onClick={send}>
@@ -83,7 +83,7 @@ export function RatingsView() {
       </div>
 
       {(mine.data?.length ?? 0) > 0 ? (
-        <div className="rounded-xl bg-white p-4 sm:p-6">
+        <div className="cp-card p-4 sm:p-6">
           <h2 className="mt-0 mb-3 text-base font-semibold">Your ratings this month</h2>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Input
@@ -99,7 +99,7 @@ export function RatingsView() {
               onChange={(next) => set({ kind: String(next) })}
               options={[
                 { value: "all", label: "All" },
-                { value: "site", label: "Sites" },
+                { value: "site", label: "Properties" },
                 { value: "guard", label: "Guards" },
               ]}
             />

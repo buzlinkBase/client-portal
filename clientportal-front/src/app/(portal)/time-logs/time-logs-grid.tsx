@@ -2,6 +2,7 @@
 
 import { Alert, Empty, Table, Tag } from "antd";
 import dayjs from "dayjs";
+import Link from "next/link";
 import { useDtrGrid } from "@/lib/queries";
 import type { DtrGridCell, DtrGridRow } from "@/lib/types";
 
@@ -34,7 +35,13 @@ export function TimeLogsGrid({ from, to, siteId, guard }: { from: string; to: st
       dataSource={grid.data?.rows ?? []}
       pagination={false}
       scroll={{ x: "max-content" }}
-      locale={{ emptyText: <Empty description="No posted time logs for these dates." /> }}
+      locale={{
+        emptyText: (
+          <Empty description="No posted time logs for these dates. Days show here once your agency posts them; live attendance is on the Overview.">
+            <Link href="/">Open the Overview</Link>
+          </Empty>
+        ),
+      }}
       columns={[
         {
           title: "Guard",

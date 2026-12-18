@@ -3,11 +3,15 @@
 import { CheckCircleOutlined, ClearOutlined, DownloadOutlined, EyeOutlined, FilePdfOutlined, FlagOutlined, SearchOutlined, WarningOutlined } from "@ant-design/icons";
 import { Alert, App, Button, Checkbox, Empty, Input, Modal, Segmented, Select, Table, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { guardLink } from "../analytics/analytics-shared";
 import { useEffect, useMemo, useState } from "react";
+import { PageHeader } from "@/components/page-header";
 import { P, can } from "@/lib/permissions";
 import { useAddFlag, useDtr, useHeadcount, usePeriods, useSignOff, useSites } from "@/lib/queries";
 import type { DtrPeriod, DtrRow, DtrStatus, SessionUser } from "@/lib/types";
+import { RowAction } from "@/components/row-action";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
 import { PostingNotice } from "@/components/posting-notice";
 import { PeriodSummaryModal, periodSummaryPdfUrl } from "@/components/period-summary-modal";
@@ -118,7 +122,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
   const [comment, setComment] = useState("");
   const [viewingId, setViewingId] = useState<string | null>(null);
   // The list of days, or the grid of guards by day (like the agency's DTR grid).
-  const [view, setView] = useState<"list" | "grid">("list");
+  const [view, setView] = useState<"list" | "grid">("grid");
   const [exporting, setExporting] = useState(false);
 
   const preset = matchPreset(range);
@@ -252,30 +256,32 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
           type="warning"
           showIcon
           icon={<WarningOutlined />}
-          title={`${short.length} short-staffed post${short.length === 1 ? "" : "s"} in this range`}
-          description={short.slice(0, 5).map((h) => `${h.workDate} · ${h.postName} (${h.shiftName}): ${h.actual} of ${h.required}`).join("  |  ") + (short.length > 5 ? "  …" : "")}
+          title={`${short.length} short-staffed post location${short.length === 1 ? "" : "s"} in this range`}
+          description={short.slice(0, 5).map((h) => `${h.workDate} · ${h.postName} (${h.shiftName}): ${h.actual} of ${h.required} due`).join("  |  ") + (short.length > 5 ? "  …" : "")}
         />
       ) : null}
 
       <PostingNotice from={from} to={to} />
 
-      <div className="rounded-xl bg-white p-4 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-start gap-3">
-          <div className="mr-auto">
-            <h1 className="m-0 text-xl font-semibold">Time logs</h1>
-            <p className="m-0 text-sm text-gray-500">Each guard&apos;s day: when they clocked in and out, the hours worked and anything the checks flagged.</p>
-          </div>
-          {can(me, P.timeLogsExport) ? (
-            <div className="flex flex-wrap gap-2">
-              <Button icon={<DownloadOutlined />} href={headcountExportUrl}>
-                Export headcount
-              </Button>
-              <Button icon={<DownloadOutlined />} loading={exporting} onClick={exportCsv} title="Exports cover periods your agency has verified, or that you have signed off.">
-                Export CSV
-              </Button>
-            </div>
-          ) : null}
-        </div>
+      <div className="cp-card p-4 sm:p-6">
+        <PageHeader
+          title="Time logs"
+          description={<>Each guard&apos;s day: when they clocked in and out, the hours worked and anything the checks flagged.</>}
+          actions={
+            <>
+              {can(me, P.timeLogsExport) ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button icon={<DownloadOutlined />} href={headcountExportUrl}>
+                    Export headcount
+                  </Button>
+                  <Button icon={<DownloadOutlined />} loading={exporting} onClick={exportCsv} title="Exports cover periods your agency has verified, or that you have signed off.">
+                    Export CSV
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          }
+        />
 
         <div className="mb-4 flex flex-col gap-3 rounded-lg border border-gray-100 bg-canvas p-3">
           <div className="overflow-x-auto">
@@ -301,7 +307,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
             />
             <Select
               allowClear
-              placeholder="All sites"
+              placeholder="All properties"
               value={siteId}
               options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
               onChange={(value) => {
@@ -433,7 +439,9 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
               title: "Guard",
               render: (_, r) => (
                 <div>
-                  <div className="font-medium">{r.guardName}</div>
+                  <Link className="font-medium" href={guardLink(r.guardId, { from, to, siteId })}>
+                    {r.guardName}
+                  </Link>
                   <div className="text-xs text-gray-500">
                     {r.siteName} · {r.postName}
                   </div>
@@ -512,9 +520,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
               fixed: "right",
               render: (_, r) =>
                 canReview && r.isFinal && r.status !== "SignedOff" ? (
-                  <Button size="small" icon={<FlagOutlined />} onClick={() => setFlagging(r)}>
-                    Comment
-                  </Button>
+                  <RowAction title="Comment" icon={<FlagOutlined />} onClick={() => setFlagging(r)} />
                 ) : null,
             },
           ]}
@@ -522,7 +528,7 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
       </div>
 
       {(periods.data?.length ?? 0) > 0 ? (
-        <div className="rounded-xl bg-white p-4 sm:p-6">
+        <div className="cp-card p-4 sm:p-6">
           <h2 className="m-0 mb-1 text-base font-semibold">Verified periods</h2>
           <p className="mt-0 mb-3 text-sm text-gray-500">Each period&apos;s days and hours per guard. You can print or save it once it is signed off, or verified where your sign-off is optional.</p>
           <Table<DtrPeriod>
@@ -551,13 +557,9 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
                 fixed: "right",
                 render: (_, p) => (
                   <div className="flex justify-end gap-2">
-                    <Button size="small" icon={<EyeOutlined />} onClick={() => setViewingId(p.id)}>
-                      View summary
-                    </Button>
+                    <RowAction title="View summary" icon={<EyeOutlined />} onClick={() => setViewingId(p.id)} />
                     {p.released ? (
-                      <Button size="small" icon={<FilePdfOutlined />} href={periodSummaryPdfUrl(p)} target="_blank" rel="noopener noreferrer">
-                        Print / PDF
-                      </Button>
+                      <RowAction title="Print / PDF" icon={<FilePdfOutlined />} href={periodSummaryPdfUrl(p)} target="_blank" rel="noopener noreferrer" />
                     ) : null}
                   </div>
                 ),

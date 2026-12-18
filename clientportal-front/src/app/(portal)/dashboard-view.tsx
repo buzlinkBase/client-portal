@@ -5,10 +5,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Alert, Button, Collapse, DatePicker, Drawer, Empty, Input, Pagination, Progress, Segmented, Select, Skeleton, Table, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { RowAction } from "@/components/row-action";
 import { BillingCard } from "@/components/billing-card";
 import { Card, Tile } from "@/components/blocks";
 import { LazySection } from "@/components/lazy-section";
+import { CountLink } from "@/components/count-link";
+import { CoverageFigure } from "@/components/coverage-figure";
 import { CoverageMatrix, HeadcountChart, type HeadcountRow } from "@/components/headcount-chart";
 import { TrendChart } from "@/components/trend-chart";
 import { P, can } from "@/lib/permissions";
@@ -36,10 +39,21 @@ function shiftLabel(s: LiveShift) {
   return `${s.postName} · ${s.shiftName}${s.start ? ` (${time(s.start)}–${time(s.end)})` : ""}`;
 }
 
-type DrillKey = "required" | "onDuty" | "dayOff" | "clockedIn" | "late" | "undertime" | "notYetIn" | "absent" | "fill";
+type DrillKey = "roster" | "required" | "onDuty" | "dayOff" | "clockedIn" | "late" | "undertime" | "notYetIn" | "absent" | "fill";
+
+/** What to list, narrowed to a property and/or a shift when the figure clicked was one of those. */
+interface Drill {
+  kind: DrillKey;
+  siteId?: string;
+  shiftName?: string;
+  /** Only these people (a post location's). */
+  guardIds?: string[];
+  label?: string;
+}
 
 const DRILL_TITLE: Record<DrillKey, string> = {
-  required: "Required: shifts and their headcount",
+  roster: "Who is in and who is missing",
+  required: "Expected: shifts and who is due",
   onDuty: "On duty",
   dayOff: "Day off",
   clockedIn: "Clocked in",
@@ -55,14 +69,16 @@ interface DrillRow {
   name: string;
   detail: string;
   guardId?: string;
-  tag?: { label: string; color: string };
+  tag?: { label: ReactNode; color: string };
 }
 
 /** The guards or shifts behind one tile, taken from the figures already loaded: no extra request. */
-function drillRows(kind: DrillKey, data: LiveToday): DrillRow[] {
+function drillRows({ kind, siteId, shiftName, guardIds }: Drill, data: LiveToday): DrillRow[] {
+  const inSlice = (x: { siteId: string; shiftName: string }) => (!siteId || x.siteId === siteId) && (!shiftName || x.shiftName === shiftName);
+  const shifts = data.shifts.filter(inSlice);
   const fromShifts = (keep: (g: LiveGuard) => boolean): DrillRow[] =>
-    data.shifts.flatMap((s) =>
-      s.guards.filter(keep).map((g) => ({
+    shifts.flatMap((s) =>
+      s.guards.filter((g) => (!guardIds || guardIds.includes(g.guardId)) && keep(g)).map((g) => ({
         key: `${s.shiftId}-${g.guardId}`,
         name: g.guardName,
         guardId: g.guardId,
@@ -71,18 +87,24 @@ function drillRows(kind: DrillKey, data: LiveToday): DrillRow[] {
       })),
     );
   const shiftRowsOf = (keep: (s: LiveShift) => boolean): DrillRow[] =>
-    data.shifts.filter(keep).map((s) => ({
+    shifts.filter(keep).map((s) => ({
       key: s.shiftId,
       name: shiftLabel(s),
       detail: s.siteName,
-      tag: { label: `${s.present} / ${s.required}`, color: s.short > 0 ? "red" : "green" },
+      tag: { label: <CoverageFigure present={s.present} required={s.required} />, color: s.short > 0 ? "red" : "green" },
     }));
   const missing = (absent: boolean): DrillRow[] =>
     data.missing
-      .filter((m) => m.absent === absent)
+      .filter((m) => m.absent === absent && inSlice(m) && (!guardIds || guardIds.includes(m.guardId)))
       .map((m) => ({ key: `${m.guardId}-${m.postId}`, name: m.guardName, guardId: m.guardId, detail: `${m.postName} · ${m.siteName}${m.role !== "Regular" ? ` · ${m.role}` : ""}` }));
 
   switch (kind) {
+    case "roster":
+      return [
+        ...fromShifts(() => true),
+        ...missing(false).map((r) => ({ ...r, tag: { label: "Not yet in", color: "default" } })),
+        ...missing(true).map((r) => ({ ...r, tag: { label: "Absent", color: "red" } })),
+      ];
     case "required":
       return shiftRowsOf(() => true);
     case "fill":
@@ -105,12 +127,14 @@ function drillRows(kind: DrillKey, data: LiveToday): DrillRow[] {
 }
 
 /** The list behind a tile. Each guard opens their analytics page; the footer opens the day's time logs. */
-function DrillDrawer({ kind, data, siteId, onClose }: { kind: DrillKey | null; data: LiveToday | undefined; siteId: string | undefined; onClose: () => void }) {
-  const rows = kind && data ? drillRows(kind, data) : [];
+function DrillDrawer({ drill, data, siteId, onClose }: { drill: Drill | null; data: LiveToday | undefined; siteId: string | undefined; onClose: () => void }) {
+  const rows = drill && data ? drillRows(drill, data) : [];
   const day = (data?.date ?? dayjs().format("YYYY-MM-DD")).slice(0, 10);
-  const filters = { from: day, to: day, siteId };
+  const filters = { from: day, to: day, siteId: drill?.siteId ?? siteId };
+  const property = data?.bySite.find((s) => s.siteId === drill?.siteId)?.siteName;
+  const title = drill ? [DRILL_TITLE[drill.kind], property, drill.label, drill.shiftName, dayjs(day).format("MMM D, YYYY")].filter(Boolean).join(" · ") : "";
   return (
-    <Drawer open={kind !== null} onClose={onClose} title={kind ? `${DRILL_TITLE[kind]} · ${dayjs(day).format("MMM D, YYYY")}` : ""}>
+    <Drawer open={drill !== null} onClose={onClose} title={title}>
       {rows.length === 0 ? (
         <Empty description="Nobody to show for this figure" />
       ) : (
@@ -165,7 +189,7 @@ function TrendCard({ siteId }: { siteId: string | undefined }) {
         <>
           <TrendChart points={trends.data.points} />
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
-            <span>Grey: required · Green: present (lighter: provisional, from punches, until the time logs are posted) · Blue line: attendance rate</span>
+            <span>Grey: due · Green: present (lighter: provisional, from punches, until the time logs are posted) · Blue line: attendance rate</span>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
             <Tile label="Average attendance" value={percent(average)} />
@@ -196,7 +220,7 @@ export function DashboardView({ me }: { me: SessionUser }) {
   // Today is left to the server (which also keeps it live); another day is asked for by its date.
   const today = useLiveToday(siteId, isToday ? undefined : date.format("YYYY-MM-DD"));
   const queryClient = useQueryClient();
-  const [drill, setDrill] = useState<DrillKey | null>(null);
+  const [drill, setDrill] = useState<Drill | null>(null);
 
   const data = today.data;
   const day = (data?.date ?? dayjs().format("YYYY-MM-DD")).slice(0, 10);
@@ -233,10 +257,10 @@ export function DashboardView({ me }: { me: SessionUser }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="rounded-xl bg-white p-4 sm:p-6">
+      <section className="cp-card p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <div className="mr-auto">
-            <h1 className="m-0 text-xl font-semibold">Welcome, {me.fullName}</h1>
+            <h1 className="m-0 text-[22px] leading-tight font-semibold text-gray-900">Welcome, {me.fullName}</h1>
             <div className="text-sm text-gray-500">
               <ClockCircleOutlined /> {data ? `${isToday ? "Today, " : ""}${dayjs(data.date).format("dddd, MMM D, YYYY")}${isToday ? ` · as of ${time(data.asOf)}` : ""}` : "Loading today…"}
             </div>
@@ -264,7 +288,7 @@ export function DashboardView({ me }: { me: SessionUser }) {
           />
           <Select
             allowClear
-            placeholder="All sites"
+            placeholder="All properties"
             className="w-full sm:w-56"
             value={siteId}
             onChange={setSiteId}
@@ -278,25 +302,56 @@ export function DashboardView({ me }: { me: SessionUser }) {
             <Alert
               type="info"
               showIcon
-              title={isToday ? "No shifts are planned for today yet." : "No shifts are planned for this day."}
-              description="The required headcount appears here once your security agency schedules guards for this day. Punches still show in the live log."
+              title={isToday ? "Nobody deployed to you is on shift today." : "Nobody deployed to you was on shift this day."}
+              description="Figures appear once your security agency deploys guards to your properties and they have a shift."
             />
           </div>
         ) : null}
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9">
-          <Tile hint="Guards required for the day: the number your security agency set for you or for the site, else the guards scheduled on the day's shifts." label="Required" onClick={() => setDrill("required")} value={tiles?.required ?? "—"} />
-          <Tile hint="Guards clocked in whose shift is still running and who have not clocked out." label="On duty" onClick={() => setDrill("onDuty")} value={tiles?.onDuty ?? "—"} tone="good" />
-          <Tile hint="Guards deployed to your posts whose schedule gives them a rest day today." label="Day off" onClick={() => setDrill("dayOff")} value={data?.restDay?.length ?? 0} />
-          <Tile hint="Guards with a punch matched to a shift today, counted per shift. It can exceed Required when more guards are deployed than the contract calls for." label="Clocked in" onClick={() => setDrill("clockedIn")} value={tiles?.present ?? "—"} />
-          <Tile hint="Clocked in after the shift start plus the grace period." label="Late" onClick={() => setDrill("late")} value={tiles?.late ?? "—"} tone={tiles?.late ? "warn" : undefined} />
-          <Tile hint="Clocked out before the shift end, beyond the grace period." label="Left early" onClick={() => setDrill("undertime")} value={tiles?.undertime ?? "—"} tone={tiles?.undertime ? "warn" : undefined} />
-          <Tile hint="Required guards who have not clocked in yet, before the absent cut-off." label="Not yet in" onClick={() => setDrill("notYetIn")} value={tiles?.notYetIn ?? "—"} />
-          <Tile hint="Required guards still missing after the absent cut-off, or when the shift has ended." label="Absent" onClick={() => setDrill("absent")} value={tiles?.absent ?? "—"} tone={tiles?.absent ? "bad" : undefined} />
+        <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Tile
-            hint="Of the shifts that have started, the share of required guards who clocked in. Extra guards beyond Required do not raise it above 100%."
-            label="Posts filled"
-            onClick={() => setDrill("fill")}
+            hint="The number of guards your contract calls for, across all your properties."
+            label={siteId ? "Required (all properties)" : "Required"}
+            value={data?.contract?.required ?? "—"}
+          />
+          <Tile
+            hint="Guards posted today by type. Only regular postings count towards the required number: a reliever stands in for someone, augmentation is extra."
+            label="Deployed"
+            href="/personnel"
+            value={
+              data?.contract ? (
+                <span>
+                  {data.contract.regular}
+                  <span className="ml-2 text-xs font-normal text-gray-500">
+                    regular · {data.contract.reliever} reliever · {data.contract.augmentation} augmentation
+                  </span>
+                </span>
+              ) : (
+                "—"
+              )
+            }
+          />
+          <Tile
+            hint="How many more guards your security agency has to post to meet the required number, across all your properties."
+            label="Short of contract"
+            value={data?.contract?.short ?? "—"}
+            tone={data?.contract?.short ? "bad" : data?.contract?.short === 0 ? "good" : undefined}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9">
+          <Tile hint="Deployed guards who are on shift today, counted per shift. The attendance figures and charts below are measured against this." label="Due today" onClick={() => setDrill({ kind: "required" })} value={tiles?.required ?? "—"} />
+          <Tile hint="Guards clocked in whose shift is still running and who have not clocked out." label="On duty" onClick={() => setDrill({ kind: "onDuty" })} value={tiles?.onDuty ?? "—"} tone="good" />
+          <Tile hint="Guards deployed to your post locations whose schedule gives them a rest day today." label="Day off" onClick={() => setDrill({ kind: "dayOff" })} value={data?.restDay?.length ?? 0} />
+          <Tile hint="Deployed guards with a punch matched to a shift today, counted per shift." label="Clocked in" onClick={() => setDrill({ kind: "clockedIn" })} value={tiles?.present ?? "—"} />
+          <Tile hint="Clocked in after the shift start plus the grace period." label="Late" onClick={() => setDrill({ kind: "late" })} value={tiles?.late ?? "—"} tone={tiles?.late ? "warn" : undefined} />
+          <Tile hint="Clocked out before the shift end, beyond the grace period." label="Left early" onClick={() => setDrill({ kind: "undertime" })} value={tiles?.undertime ?? "—"} tone={tiles?.undertime ? "warn" : undefined} />
+          <Tile hint="Guards due who have not clocked in yet, before the absent cut-off." label="Not yet in" onClick={() => setDrill({ kind: "notYetIn" })} value={tiles?.notYetIn ?? "—"} />
+          <Tile hint="Guards due who are still missing after the absent cut-off, or when the shift has ended." label="Absent" onClick={() => setDrill({ kind: "absent" })} value={tiles?.absent ?? "—"} tone={tiles?.absent ? "bad" : undefined} />
+          <Tile
+            hint="Of the shifts that have started, the share of the guards due who clocked in."
+            label="Post locations filled"
+            onClick={() => setDrill({ kind: "fill" })}
             value={percent(tiles?.fillRate ?? null)}
             tone={tiles?.fillRate === null || tiles?.fillRate === undefined ? undefined : tiles.fillRate >= 1 ? "good" : "bad"}
           />
@@ -310,26 +365,44 @@ export function DashboardView({ me }: { me: SessionUser }) {
               {shiftRows.length === 0 ? (
                 <Empty description="No shifts today" />
               ) : (
-                <HeadcountChart rows={shiftRows} ariaLabel="Guards clocked in per shift today" />
+                <HeadcountChart rows={shiftRows} ariaLabel="Guards clocked in per shift today" onFigure={(shiftName) => setDrill({ kind: "roster", shiftName })} />
               )}
             </Card>
-            <Card title="Guards per site">
+            <Card title="Guards per property">
               {siteRows.length === 0 ? (
                 <Empty description="No shifts today" />
               ) : (
-                <HeadcountChart rows={siteRows} ariaLabel="Guards clocked in per site today" onSelect={setSiteId} />
+                <HeadcountChart
+                  rows={siteRows}
+                  ariaLabel="Guards clocked in per property today"
+                  onSelect={setSiteId}
+                  onFigure={(id) => setDrill({ kind: "roster", siteId: id })}
+                />
               )}
             </Card>
           </div>
 
-          {siteList.length > 1 && shiftNames.length > 0 ? (
-            <Card title="Coverage by site and shift">
-              <CoverageMatrix sites={siteList} shifts={shiftNames} cells={cells} />
+          {(data?.byPost?.length ?? 0) > 0 ? (
+            <Card title="Guards per post location">
+              <HeadcountChart
+                rows={data!.byPost!.map((p) => ({ ...p, label: p.postName, sublabel: p.siteName }))}
+                ariaLabel="Guards clocked in per post location today"
+                onFigure={(key) => {
+                  const post = data!.byPost!.find((p) => p.key === key);
+                  if (post) setDrill({ kind: "roster", siteId: post.siteId, guardIds: post.guardIds, label: post.postName });
+                }}
+              />
             </Card>
           ) : null}
 
-          <LazySection title="Attendance by site">
-            <Card title="Attendance by site">
+          {siteList.length > 1 && shiftNames.length > 0 ? (
+            <Card title="Coverage by property and shift">
+              <CoverageMatrix sites={siteList} shifts={shiftNames} cells={cells} onCell={(id, shiftName) => setDrill({ kind: "roster", siteId: id, shiftName })} />
+            </Card>
+          ) : null}
+
+          <LazySection title="Attendance by property">
+            <Card title="Attendance by property">
               <Table
                 rowKey="siteId"
                 size="small"
@@ -340,7 +413,7 @@ export function DashboardView({ me }: { me: SessionUser }) {
                 locale={{ emptyText: <Empty description="No shifts today" /> }}
                 columns={[
                   {
-                    title: "Site",
+                    title: "Property",
                     render: (_, r) => (
                       <Button type="link" className="p-0" onClick={() => setSiteId(r.siteId)}>
                         {r.siteName}
@@ -355,28 +428,28 @@ export function DashboardView({ me }: { me: SessionUser }) {
                           size="small"
                           percent={r.tiles.required > 0 ? Math.min(100, Math.round((r.tiles.present / r.tiles.required) * 100)) : 100}
                           status={r.tiles.short > 0 ? "exception" : "normal"}
-                          format={() => `${r.tiles.present} / ${r.tiles.required}`}
+                          format={() => <CoverageFigure present={r.tiles.present} required={r.tiles.required} onClick={() => setDrill({ kind: "roster", siteId: r.siteId })} />}
                         />
                       </div>
                     ),
                   },
-                  { title: "Late", align: "right", render: (_, r) => (r.tiles.late > 0 ? <span className="text-amber-600">{r.tiles.late}</span> : 0) },
-                  { title: "Left early", align: "right", render: (_, r) => (r.tiles.undertime > 0 ? <span className="text-amber-600">{r.tiles.undertime}</span> : 0) },
-                  { title: "Not yet in", align: "right", dataIndex: ["tiles", "notYetIn"] },
-                  { title: "Absent", align: "right", render: (_, r) => (r.tiles.absent > 0 ? <span className="font-medium text-red-600">{r.tiles.absent}</span> : 0) },
+                  { title: "Late", align: "right", render: (_, r) => <CountLink value={r.tiles.late} label="late" className="text-amber-600" onClick={() => setDrill({ kind: "late", siteId: r.siteId })} /> },
+                  { title: "Left early", align: "right", render: (_, r) => <CountLink value={r.tiles.undertime} label="left early" className="text-amber-600" onClick={() => setDrill({ kind: "undertime", siteId: r.siteId })} /> },
+                  { title: "Not yet in", align: "right", render: (_, r) => <CountLink value={r.tiles.notYetIn} label="not yet in" onClick={() => setDrill({ kind: "notYetIn", siteId: r.siteId })} /> },
+                  { title: "Absent", align: "right", render: (_, r) => <CountLink value={r.tiles.absent} label="absent" className="font-medium text-red-600" onClick={() => setDrill({ kind: "absent", siteId: r.siteId })} /> },
                   {
                     title: "",
                     render: (_, r) =>
                       r.uncovered > 0 ? <Tag color="red">{r.uncovered} not covered</Tag> : r.tiles.short > 0 ? <Tag color="red">{r.tiles.short} short</Tag> : <Tag color="green">Covered</Tag>,
                   },
-                  { title: "", render: (_, r) => <Link href={timeLogsLink({ from: day, to: day, siteId: r.siteId })}>Time logs</Link> },
+                  { title: "Actions", align: "right", render: (_, r) => <RowAction title="Time logs" icon={<ClockCircleOutlined />} href={timeLogsLink({ from: day, to: day, siteId: r.siteId })} /> },
                 ]}
               />
             </Card>
           </LazySection>
 
-          <LazySection title="By site and shift">
-            <Card title="By site and shift">
+          <LazySection title="By property and shift">
+            <Card title="By property and shift">
               <Table
                 rowKey={(r) => `${r.siteId}-${r.shiftName}`}
                 size="small"
@@ -386,7 +459,7 @@ export function DashboardView({ me }: { me: SessionUser }) {
                 scroll={{ x: "max-content" }}
                 locale={{ emptyText: <Empty description="No shifts today" /> }}
                 columns={[
-                  { title: "Site", dataIndex: "siteName" },
+                  { title: "Property", dataIndex: "siteName" },
                   { title: "Shift", dataIndex: "shiftName" },
                   {
                     title: "Clocked in",
@@ -396,15 +469,15 @@ export function DashboardView({ me }: { me: SessionUser }) {
                           size="small"
                           percent={r.required > 0 ? Math.min(100, Math.round((r.present / r.required) * 100)) : 100}
                           status={r.short > 0 ? "exception" : "normal"}
-                          format={() => `${r.present} / ${r.required}`}
+                          format={() => <CoverageFigure present={r.present} required={r.required} onClick={() => setDrill({ kind: "roster", siteId: r.siteId, shiftName: r.shiftName })} />}
                         />
                       </div>
                     ),
                   },
-                  { title: "On duty", dataIndex: "onDuty", align: "right" },
-                  { title: "Late", dataIndex: "late", align: "right" },
-                  { title: "Left early", dataIndex: "undertime", align: "right" },
-                  { title: "Absent", dataIndex: "absent", align: "right" },
+                  { title: "On duty", align: "right", render: (_, r) => <CountLink value={r.onDuty} label="on duty" onClick={() => setDrill({ kind: "onDuty", siteId: r.siteId, shiftName: r.shiftName })} /> },
+                  { title: "Late", align: "right", render: (_, r) => <CountLink value={r.late} label="late" onClick={() => setDrill({ kind: "late", siteId: r.siteId, shiftName: r.shiftName })} /> },
+                  { title: "Left early", align: "right", render: (_, r) => <CountLink value={r.undertime} label="left early" onClick={() => setDrill({ kind: "undertime", siteId: r.siteId, shiftName: r.shiftName })} /> },
+                  { title: "Absent", align: "right", render: (_, r) => <CountLink value={r.absent} label="absent" onClick={() => setDrill({ kind: "absent", siteId: r.siteId, shiftName: r.shiftName })} /> },
                   { title: "", render: (_, r) => (r.short > 0 ? <Tag color="red">{r.short} short</Tag> : <Tag color="green">Covered</Tag>) },
                 ]}
               />
@@ -426,7 +499,7 @@ export function DashboardView({ me }: { me: SessionUser }) {
                         <span className="text-xs text-gray-500">{s.siteName}</span>
                         <Tag color={PHASE[s.phase].color}>{PHASE[s.phase].label}</Tag>
                         <span className="ml-auto text-sm">
-                          {s.present} / {s.required}
+                          <CoverageFigure present={s.present} required={s.required} />
                         </span>
                         {s.short > 0 ? <Tag color="red">{s.short} short</Tag> : null}
                         {s.notYetIn > 0 && s.short === 0 ? <Tag>{s.notYetIn} not yet in</Tag> : null}
@@ -473,14 +546,16 @@ export function DashboardView({ me }: { me: SessionUser }) {
 
         <div className="flex flex-col gap-4">
           {can(me, P.invoicesView) ? <BillingCard /> : null}
-          <Card title="Missing from their post">
+          <Card title="Missing from their post location">
             {(data?.missing ?? []).length === 0 ? (
               <Empty description="Everyone deployed is accounted for" />
             ) : (
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
                 {data!.missing.map((m) => (
                   <li key={`${m.guardId}-${m.postId}`} className="flex flex-wrap items-center gap-2 border-b border-gray-100 pb-2">
-                    <span className="font-medium">{m.guardName}</span>
+                    <Link className="font-medium" href={guardLink(m.guardId, { from: day, to: day, siteId })}>
+                      {m.guardName}
+                    </Link>
                     <span className="text-xs text-gray-500">
                       {m.postName} · {m.siteName}
                       {m.role !== "Regular" ? ` · ${m.role}` : ""}
@@ -501,7 +576,9 @@ export function DashboardView({ me }: { me: SessionUser }) {
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
                 {data!.restDay.map((g) => (
                   <li key={`${g.guardId}-${g.postId}`} className="flex flex-wrap items-center gap-2 border-b border-gray-100 pb-2">
-                    <span className="font-medium">{g.guardName}</span>
+                    <Link className="font-medium" href={guardLink(g.guardId, { from: day, to: day, siteId })}>
+                      {g.guardName}
+                    </Link>
                     <span className="text-xs text-gray-500">
                       {g.postName} · {g.siteName}
                       {g.role !== "Regular" ? ` · ${g.role}` : ""}
@@ -518,7 +595,7 @@ export function DashboardView({ me }: { me: SessionUser }) {
           </Card>
         </div>
       </div>
-      <DrillDrawer kind={drill} data={data} siteId={siteId} onClose={() => setDrill(null)} />
+      <DrillDrawer drill={drill} data={data} siteId={siteId} onClose={() => setDrill(null)} />
     </div>
   );
 }
@@ -545,7 +622,7 @@ function LiveLog({ log, date }: { log: LivePunch[]; date?: string }) {
       <Input
         allowClear
         prefix={<SearchOutlined />}
-        placeholder="Search guard, post, site or device"
+        placeholder="Search guard, post location, property or device"
         value={search}
         onChange={(e) => {
           setSearch(e.target.value);

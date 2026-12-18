@@ -1,5 +1,7 @@
 "use client";
 
+import { CoverageFigure } from "@/components/coverage-figure";
+
 export interface HeadcountRow {
   key: string;
   label: string;
@@ -19,12 +21,22 @@ const SEGMENTS = [
 ] as const;
 
 /** Horizontal bars of guards per row (shift, site…): clocked in / not yet in / absent, with a tick at the required headcount. */
-export function HeadcountChart({ rows, ariaLabel, onSelect }: { rows: HeadcountRow[]; ariaLabel: string; onSelect?: (key: string) => void }) {
+export function HeadcountChart({
+  rows,
+  ariaLabel,
+  onSelect,
+  onFigure,
+}: {
+  rows: HeadcountRow[];
+  ariaLabel: string;
+  onSelect?: (key: string) => void;
+  onFigure?: (key: string) => void;
+}) {
   const max = Math.max(1, ...rows.map((r) => Math.max(r.required, r.present + r.notYetIn + r.absent)));
   const pct = (n: number) => `${(n / max) * 100}%`;
 
   return (
-    <div role="img" aria-label={ariaLabel}>
+    <div role="group" aria-label={ariaLabel}>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {rows.map((r) => (
           <li key={r.key}>
@@ -37,8 +49,8 @@ export function HeadcountChart({ rows, ariaLabel, onSelect }: { rows: HeadcountR
                 <span className="font-medium">{r.label}</span>
               )}
               {r.sublabel ? <span className="text-xs text-gray-500">{r.sublabel}</span> : null}
-              <span className="ml-auto tabular-nums">
-                {r.present} / {r.required}
+              <span className="ml-auto">
+                <CoverageFigure present={r.present} required={r.required} onClick={onFigure && (() => onFigure(r.key))} />
               </span>
             </div>
             <div className="relative h-4 overflow-hidden rounded bg-gray-100">
@@ -56,7 +68,7 @@ export function HeadcountChart({ rows, ariaLabel, onSelect }: { rows: HeadcountR
                 <div
                   className="absolute top-0 h-full w-0.5 bg-gray-800"
                   style={{ left: `calc(${pct(r.required)} - 1px)` }}
-                  title={`Required: ${r.required}`}
+                  title={`Due: ${r.required}`}
                 />
               ) : null}
             </div>
@@ -79,7 +91,7 @@ export function HeadcountChart({ rows, ariaLabel, onSelect }: { rows: HeadcountR
         ))}
         <span className="inline-flex items-center gap-1">
           <span className="inline-block h-3 w-0.5 bg-gray-800" />
-          Required
+          Due
         </span>
       </div>
     </div>
@@ -91,10 +103,12 @@ export function CoverageMatrix({
   sites,
   shifts,
   cells,
+  onCell,
 }: {
   sites: { id: string; name: string }[];
   shifts: string[];
   cells: Map<string, { present: number; required: number }>;
+  onCell?: (siteId: string, shift: string) => void;
 }) {
   const tone = (present: number, required: number) => {
     if (required === 0) return "bg-gray-50 text-gray-500";
@@ -109,7 +123,7 @@ export function CoverageMatrix({
       <table className="w-full border-separate border-spacing-1 text-sm">
         <thead>
           <tr>
-            <th className="text-left font-medium text-gray-500">Site</th>
+            <th className="text-left font-medium text-gray-500">Property</th>
             {shifts.map((s) => (
               <th key={s} className="text-center font-medium text-gray-500">
                 {s}
@@ -128,7 +142,7 @@ export function CoverageMatrix({
                     key={shift}
                     className={`rounded px-2 py-1 text-center tabular-nums ${cell ? tone(cell.present, cell.required) : "text-gray-300"}`}
                   >
-                    {cell ? `${cell.present} / ${cell.required}` : "—"}
+                    {cell ? <CoverageFigure present={cell.present} required={cell.required} onClick={onCell && (() => onCell(site.id, shift))} /> : "—"}
                   </td>
                 );
               })}

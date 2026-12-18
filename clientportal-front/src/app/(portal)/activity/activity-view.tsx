@@ -4,6 +4,7 @@ import { SearchOutlined } from "@ant-design/icons";
 import { Alert, Button, Empty, Input, Segmented, Table, Tag } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useEffect, useState } from "react";
+import { PageHeader } from "@/components/page-header";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
 import { useAuditLog } from "@/lib/queries";
 import type { AuditEntry, AuditKind } from "@/lib/types";
@@ -69,11 +70,8 @@ export function ActivityView() {
   const filtered = kind !== "all" || !!searchText;
 
   return (
-    <div className="rounded-xl bg-white p-4 sm:p-6">
-      <h1 className="m-0 text-xl font-semibold">Activity log</h1>
-      <p className="mt-0 mb-4 text-sm text-gray-500">
-        Who did what in your portal and to your records: changes by your people and by the agency, users and sign-ins, and documents opened or lists exported.
-      </p>
+    <div className="cp-card p-4 sm:p-6">
+      <PageHeader title="Activity log" description={<>Who did what in your portal and to your records: changes by your people and by the agency, users and sign-ins, and documents opened or lists exported.</>} />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="overflow-x-auto">

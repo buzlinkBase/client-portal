@@ -1,12 +1,13 @@
 "use client";
 
-import { MailOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { MailOutlined, MoreOutlined, PlusOutlined, SearchOutlined, TeamOutlined } from "@ant-design/icons";
 import { App, Button, Checkbox, Dropdown, Form, Input, Modal, Segmented, Select, Table, Tag } from "antd";
 import { useMemo, useState } from "react";
+import { PageHeader } from "@/components/page-header";
+import { RowAction } from "@/components/row-action";
 import { P, can } from "@/lib/permissions";
 import {
   useAssignRoles,
-  useAssignSites,
   useInviteUser,
   useRemoveUser,
   useResendInvite,
@@ -15,7 +16,6 @@ import {
   useRoles,
   useSetActive,
   useSetAdmin,
-  useSites,
   useUsers,
 } from "@/lib/queries";
 import type { PortalUser, SessionUser } from "@/lib/types";
@@ -31,7 +31,6 @@ interface InviteForm {
   email: string;
   fullName: string;
   roleIds: string[];
-  siteIds: string[];
   makeClientAdmin: boolean;
 }
 
@@ -39,10 +38,8 @@ export function UsersView({ me }: { me: SessionUser }) {
   const { message, modal } = App.useApp();
   const users = useUsers();
   const roles = useRoles();
-  const sites = useSites();
   const invite = useInviteUser();
   const assignRoles = useAssignRoles();
-  const assignSites = useAssignSites();
   const setActive = useSetActive();
   const setAdmin = useSetAdmin();
   const resend = useResendInvite();
@@ -55,12 +52,10 @@ export function UsersView({ me }: { me: SessionUser }) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editing, setEditing] = useState<PortalUser | null>(null);
   const [inviteForm] = Form.useForm<InviteForm>();
-  const [editForm] = Form.useForm<{ roleIds: string[]; siteIds: string[] }>();
+  const [editForm] = Form.useForm<{ roleIds: string[] }>();
 
   const roleOptions = useMemo(() => (roles.data ?? []).map((r) => ({ value: r.id, label: r.name })), [roles.data]);
-  const siteOptions = useMemo(() => (sites.data ?? []).map((s) => ({ value: s.id, label: `${s.code} — ${s.name}` })), [sites.data]);
   const roleName = (id: string) => roles.data?.find((r) => r.id === id)?.name ?? "—";
-  const siteName = (id: string) => sites.data?.find((s) => s.id === id)?.code ?? "—";
 
   const all = useMemo(() => users.data ?? [], [users.data]);
   const counts = useMemo(() => {
@@ -92,7 +87,6 @@ export function UsersView({ me }: { me: SessionUser }) {
         email: values.email,
         fullName: values.fullName,
         roleIds: values.roleIds ?? [],
-        siteIds: values.siteIds ?? [],
         makeClientAdmin: !!values.makeClientAdmin,
       }),
       "Invitation sent.",
@@ -101,12 +95,11 @@ export function UsersView({ me }: { me: SessionUser }) {
     inviteForm.resetFields();
   }
 
-  async function submitEdit(values: { roleIds: string[]; siteIds: string[] }) {
+  async function submitEdit(values: { roleIds: string[] }) {
     if (!editing) return;
     const id = editing.id;
     if (canAssign) {
       await run(assignRoles.mutateAsync({ id, roleIds: values.roleIds ?? [] }), "Roles updated.");
-      await run(assignSites.mutateAsync({ id, siteIds: values.siteIds ?? [] }), "Sites updated.");
     }
     setEditing(null);
   }
@@ -170,15 +163,20 @@ export function UsersView({ me }: { me: SessionUser }) {
   };
 
   return (
-    <div className="rounded-xl bg-white p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="m-0 text-xl font-semibold">Users</h1>
-        {canInvite ? (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setInviteOpen(true)}>
-            Invite user
-          </Button>
-        ) : null}
-      </div>
+    <div className="cp-card p-4 sm:p-6">
+      <PageHeader
+        title="Users"
+        description="The people of your company who can sign in, and what their roles allow."
+        actions={
+          <>
+            {canInvite ? (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setInviteOpen(true)}>
+                Invite user
+              </Button>
+            ) : null}
+          </>
+        }
+      />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Input
@@ -232,29 +230,27 @@ export function UsersView({ me }: { me: SessionUser }) {
                 u.roleIds.map((id) => <Tag key={id}>{roleName(id)}</Tag>)
               ),
           },
-          { title: "Sites", render: (_, u) => (u.isClientAdmin ? "All" : u.siteIds.map((id) => <Tag key={id}>{siteName(id)}</Tag>)) },
           { title: "Last sign-in", render: (_, u) => (u.invitePending ? <span className="text-gray-400">—</span> : lastSeen(u.lastLoginAt)) },
           {
-            title: "",
+            title: "Actions",
             align: "right",
             render: (_, u) => {
               const menu = actionsFor(u);
               return (
                 <div className="flex justify-end gap-2">
                   {canAssign && !u.isClientAdmin && u.id !== me.id ? (
-                    <Button
-                      size="small"
+                    <RowAction
+                      title="Roles"
+                      icon={<TeamOutlined />}
                       onClick={() => {
                         setEditing(u);
-                        editForm.setFieldsValue({ roleIds: u.roleIds, siteIds: u.siteIds });
+                        editForm.setFieldsValue({ roleIds: u.roleIds });
                       }}
-                    >
-                      Roles &amp; sites
-                    </Button>
+                    />
                   ) : null}
                   {menu.length > 0 ? (
                     <Dropdown menu={{ items: menu }} trigger={["click"]}>
-                      <Button size="small">More</Button>
+                      <Button type="text" size="small" aria-label="More actions" icon={<MoreOutlined />} />
                     </Dropdown>
                   ) : null}
                 </div>
@@ -265,7 +261,7 @@ export function UsersView({ me }: { me: SessionUser }) {
       />
 
       <Modal title="Invite user" open={inviteOpen} onCancel={() => setInviteOpen(false)} onOk={() => inviteForm.submit()} okText="Send invitation" confirmLoading={invite.isPending} destroyOnHidden>
-        <Form form={inviteForm} layout="vertical" onFinish={submitInvite} requiredMark={false} initialValues={{ roleIds: [], siteIds: [], makeClientAdmin: false }}>
+        <Form form={inviteForm} layout="vertical" onFinish={submitInvite} requiredMark={false} initialValues={{ roleIds: [], makeClientAdmin: false }}>
           <Form.Item label="Full name" name="fullName" rules={[{ required: true, message: "Enter a name." }]}>
             <Input />
           </Form.Item>
@@ -273,14 +269,9 @@ export function UsersView({ me }: { me: SessionUser }) {
             <Input />
           </Form.Item>
           {canAssign ? (
-            <>
-              <Form.Item label="Roles" name="roleIds">
-                <Select mode="multiple" options={roleOptions} placeholder="Choose roles" />
-              </Form.Item>
-              <Form.Item label="Sites they can review" name="siteIds" extra="They will only see time records of these sites.">
-                <Select mode="multiple" options={siteOptions} placeholder="Choose sites" />
-              </Form.Item>
-            </>
+            <Form.Item label="Roles" name="roleIds">
+              <Select mode="multiple" options={roleOptions} placeholder="Choose roles" />
+            </Form.Item>
           ) : null}
           {me.isClientAdmin ? (
             <Form.Item name="makeClientAdmin" valuePropName="checked">
@@ -291,19 +282,16 @@ export function UsersView({ me }: { me: SessionUser }) {
       </Modal>
 
       <Modal
-        title={editing ? `Roles & sites — ${editing.fullName}` : ""}
+        title={editing ? `Roles — ${editing.fullName}` : ""}
         open={!!editing}
         onCancel={() => setEditing(null)}
         onOk={() => editForm.submit()}
-        confirmLoading={assignRoles.isPending || assignSites.isPending}
+        confirmLoading={assignRoles.isPending}
         destroyOnHidden
       >
         <Form form={editForm} layout="vertical" onFinish={submitEdit}>
           <Form.Item label="Roles" name="roleIds">
             <Select mode="multiple" options={roleOptions} placeholder="Choose roles" />
-          </Form.Item>
-          <Form.Item label="Sites they can review" name="siteIds">
-            <Select mode="multiple" options={siteOptions} placeholder="Choose sites" />
           </Form.Item>
         </Form>
       </Modal>

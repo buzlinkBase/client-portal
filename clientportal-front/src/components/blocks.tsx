@@ -3,7 +3,7 @@ import { Tooltip } from "antd";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-const TILE = "rounded-lg border border-gray-100 bg-gray-50 p-3";
+const TILE = "rounded-2xl border border-gray-100 bg-white p-3";
 const TILE_LINK = `${TILE} block text-inherit transition-colors hover:border-emerald-300 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-500`;
 
 /** A tile's box. With `href` it is a link, with `onClick` a button: a figure that opens the records behind it. */
@@ -24,7 +24,7 @@ function TileFrame({ href, onClick, label, children }: { href?: string; onClick?
 }
 
 /** A small figure with a label: the portal's summary tile. `hint` says where the figure comes from (shown on hover or tap of the info icon). */
-export function Tile({ label, value, tone, hint, href, onClick }: { label: string; value: string | number; tone?: "warn" | "bad" | "good"; hint?: ReactNode; href?: string; onClick?: () => void }) {
+export function Tile({ label, value, tone, hint, href, onClick }: { label: string; value: ReactNode; tone?: "warn" | "bad" | "good"; hint?: ReactNode; href?: string; onClick?: () => void }) {
   const color = tone === "bad" ? "text-red-600" : tone === "warn" ? "text-amber-600" : tone === "good" ? "text-emerald-600" : "text-gray-900";
   return (
     <TileFrame href={href} onClick={onClick} label={label}>
@@ -83,7 +83,7 @@ export function RateTile({ label, rate, previous, goodWhen, href }: { label: str
 /** A white section with a title and optional controls on the right. */
 export function Card({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-xl bg-white p-4 sm:p-6">
+    <section className="cp-card p-4 sm:p-6">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 className="m-0 mr-auto text-base font-semibold">{title}</h2>
         {extra}

@@ -9,7 +9,7 @@ export default async function OverviewPage() {
   if (session && can(session.user, P.timeLogsView)) return <DashboardView me={session.user} />;
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-xl bg-white p-6">
+      <div className="cp-card p-6">
         <h1 className="m-0 text-xl font-semibold">Welcome{session ? `, ${session.user.fullName}` : ""}</h1>
         <p className="mt-2 text-gray-500">Time records and service updates will appear here as your company&apos;s sections are switched on.</p>
       </div>

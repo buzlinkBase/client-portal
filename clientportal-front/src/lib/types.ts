@@ -44,7 +44,6 @@ export interface PortalUser {
   invitePending: boolean;
   lastLoginAt: string | null;
   roleIds: string[];
-  siteIds: string[];
 }
 
 export interface PortalRole {
@@ -68,6 +67,28 @@ export interface PortalSite {
   code: string;
   name: string;
   isActive: boolean;
+}
+
+export interface DeployedPerson {
+  guardId: string;
+  employeeNo: string;
+  name: string;
+  role: "Regular" | "Reliever" | "Augmentation";
+  since: string;
+}
+
+export interface DeployedPost {
+  postId: string;
+  code: string;
+  name: string;
+  position: string;
+  people: DeployedPerson[];
+}
+
+export interface DeployedPersonnel {
+  date: string;
+  deployed: number;
+  sites: { siteId: string; name: string; posts: DeployedPost[] }[];
 }
 
 export type DtrStatus = "Pending" | "Verified" | "SignedOff";
@@ -335,6 +356,8 @@ export interface LiveMissing {
   siteName: string;
   role: string;
   absent: boolean;
+  siteId: string;
+  shiftName: string;
 }
 
 export interface LivePunch {
@@ -357,7 +380,33 @@ export interface LiveRestDay {
   role: string;
 }
 
+/** One post location's day; people with none are a "No post location" line per property. */
+export interface LivePost {
+  key: string;
+  siteId: string;
+  siteName: string;
+  postName: string;
+  required: number;
+  present: number;
+  notYetIn: number;
+  absent: number;
+  late: number;
+  undertime: number;
+  guardIds: string[];
+}
+
+/** The contracted number (all properties) and how short of it the agency is; the counts by type follow the property shown. */
+export interface LiveContract {
+  required: number | null;
+  short: number | null;
+  regular: number;
+  reliever: number;
+  augmentation: number;
+}
+
 export interface LiveToday {
+  contract?: LiveContract;
+  byPost?: LivePost[];
   clientId: string;
   date: string;
   asOf: string;
@@ -394,7 +443,6 @@ export interface InviteUserInput {
   email: string;
   fullName: string;
   roleIds: string[];
-  siteIds: string[];
   makeClientAdmin: boolean;
 }
 
@@ -418,6 +466,10 @@ export interface PortalNotification {
 /** How the agency presents itself to its clients: its company name and logo (sent by HRIS). */
 export interface BrandingView {
   name: string;
+  /** The agency's short name from its HRIS Company Settings; null when it has none. */
+  shortName?: string | null;
+  /** The agency's colour (#RRGGBB) from its HRIS Company Settings; null keeps the portal's teal. */
+  primaryColor?: string | null;
   /** Same-origin address of the logo, or null when the agency has none (the portal's own mark is shown). */
   logoUrl: string | null;
 }
@@ -507,6 +559,33 @@ export interface AnalyticsSite {
   previous: AnalyticsTotals;
 }
 
+export interface AnalyticsPost extends AnalyticsSite {
+  postId: string;
+  postName: string;
+}
+
+export interface PostReportRow {
+  key: string;
+  siteId: string;
+  siteName: string;
+  postId: string | null;
+  postName: string;
+  days: { date: string; deployed: number; due: number; reported: number }[];
+  people: {
+    employeeId: string;
+    employeeNo: string;
+    name: string;
+    days: { date: string; role: "Regular" | "Reliever" | "Augmentation"; shift: string | null; due: boolean; timeIn: string | null; timeOut: string | null }[];
+  }[];
+}
+
+export interface PostReport {
+  from: string;
+  to: string;
+  dates: string[];
+  rows: PostReportRow[];
+}
+
 export interface AnalyticsRatingMonth {
   period: string;
   average: number;
@@ -524,6 +603,9 @@ export interface PerformanceCoverage {
   previousFillRate: number | null;
   days: { date: string; required: number; filled: number; shortShifts: number }[];
   sites: { siteId: string; siteName: string; required: number; filled: number; fillRate: number | null; shortShifts: number }[];
+  posts?: { postId: string; postName: string; siteName: string; required: number; filled: number }[];
+  /** Deployed against the contracted number, per day, for the client as a whole. */
+  contract?: { date: string; required: number | null; regular: number; reliever: number; augmentation: number; short: number | null }[];
 }
 
 export interface PunctualityWeek {

@@ -4,6 +4,7 @@ import { DownloadOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icon
 import { App, Button, Empty, Form, Input, InputNumber, Modal, Radio, Select, Table, Tag, TimePicker } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useMemo, useState } from "react";
+import { PageHeader } from "@/components/page-header";
 import { useCancelManpower, useCreateManpower, useManpower, useSites } from "@/lib/queries";
 import type { ManpowerRequest, ManpowerStatus } from "@/lib/types";
 import { useUrlFilters } from "@/lib/use-url-filters";
@@ -73,18 +74,23 @@ export function ManpowerView() {
   }
 
   return (
-    <div className="rounded-xl bg-white p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="m-0 text-xl font-semibold">Manpower requests</h1>
-        <div className="flex flex-wrap gap-2">
-          <Button icon={<DownloadOutlined />} href={`/api/export/manpower${filters.status === "all" ? "" : `?status=${filters.status}`}`}>
-            Export CSV
-          </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>
-            New request
-          </Button>
-        </div>
-      </div>
+    <div className="cp-card p-4 sm:p-6">
+      <PageHeader
+        title="Manpower requests"
+        description="Ask your agency for extra guards or a change of schedule, and follow each request."
+        actions={
+          <>
+            <div className="flex flex-wrap gap-2">
+              <Button icon={<DownloadOutlined />} href={`/api/export/manpower${filters.status === "all" ? "" : `?status=${filters.status}`}`}>
+                Export CSV
+              </Button>
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpen(true)}>
+                New request
+              </Button>
+            </div>
+          </>
+        }
+      />
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Input
@@ -105,7 +111,7 @@ export function ManpowerView() {
           className="min-w-44"
           value={filters.site}
           onChange={(site) => setFilters({ site })}
-          options={[{ value: "all", label: "All sites" }, ...(sites.data ?? []).map((s) => ({ value: s.name, label: s.name }))]}
+          options={[{ value: "all", label: "All properties" }, ...(sites.data ?? []).map((s) => ({ value: s.name, label: s.name }))]}
         />
         <Button disabled={!filtersActive} onClick={clearFilters}>
           Clear filters
@@ -138,7 +144,7 @@ export function ManpowerView() {
               </div>
             ),
           },
-          { title: "Site", dataIndex: "siteName" },
+          { title: "Property", dataIndex: "siteName" },
           {
             title: "When",
             render: (_, r) => (
@@ -193,8 +199,8 @@ export function ManpowerView() {
               ]}
             />
           </Form.Item>
-          <Form.Item label="Site" name="siteId" rules={[{ required: true, message: "Choose a site." }]}>
-            <Select placeholder="Choose a site" options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))} />
+          <Form.Item label="Property" name="siteId" rules={[{ required: true, message: "Choose a property." }]}>
+            <Select placeholder="Choose a property" options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))} />
           </Form.Item>
           <Form.Item label="Dates" name="dates" rules={[{ required: true, message: "Choose the dates." }]}>
             <MobileRangePicker className="w-full" disabledDate={(d) => d.isBefore(dayjs(), "day")} />

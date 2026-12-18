@@ -1,8 +1,10 @@
 "use client";
 
-import { DownloadOutlined, SearchOutlined } from "@ant-design/icons";
+import { DownloadOutlined, FolderOpenOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Drawer, Empty, Input, Segmented, Table, Tag } from "antd";
 import { useMemo, useState } from "react";
+import { PageHeader } from "@/components/page-header";
+import { RowAction } from "@/components/row-action";
 import { useGuardDocuments, useGuardRows } from "@/lib/queries";
 import type { GuardDocument, GuardRow } from "@/lib/types";
 import { useUrlFilters } from "@/lib/use-url-filters";
@@ -33,16 +35,18 @@ export function DocumentsView() {
   const count = (status: string) => (guards.data ?? []).filter((g) => matchesStatus(g, status)).length;
 
   return (
-    <div className="rounded-xl bg-white p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-start gap-3">
-        <div className="mr-auto">
-          <h1 className="m-0 mb-1 text-xl font-semibold">Guard documents</h1>
-          <p className="m-0 text-sm text-gray-500">Licenses, clearances and certificates of the guards who work at your sites.</p>
-        </div>
-        <Button icon={<DownloadOutlined />} href="/api/export/documents">
-          Export CSV
-        </Button>
-      </div>
+    <div className="cp-card p-4 sm:p-6">
+      <PageHeader
+        title="Guard documents"
+        description={<>Licenses, clearances and certificates of the guards who work at your properties.</>}
+        actions={
+          <>
+            <Button icon={<DownloadOutlined />} href="/api/export/documents">
+              Export CSV
+            </Button>
+          </>
+        }
+      />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <Input
           allowClear
@@ -96,12 +100,9 @@ export function DocumentsView() {
             ),
           },
           {
-            title: "",
-            render: (_, g) => (
-              <Button size="small" onClick={() => setGuard(g)}>
-                View documents
-              </Button>
-            ),
+            title: "Actions",
+            align: "right",
+            render: (_, g) => <RowAction title="View documents" icon={<FolderOpenOutlined />} onClick={() => setGuard(g)} />,
           },
         ]}
       />
@@ -119,12 +120,9 @@ export function DocumentsView() {
             { title: "Expires", render: (_, d) => d.expiresOn ?? "—" },
             { title: "Status", render: (_, d) => <Tag color={STATUS[d.status].color}>{STATUS[d.status].label}</Tag> },
             {
-              title: "",
-              render: (_, d) => (
-                <Button size="small" icon={<DownloadOutlined />} href={`/api/download/vault/documents/${d.id}/file`}>
-                  Download
-                </Button>
-              ),
+              title: "Actions",
+              align: "right",
+              render: (_, d) => <RowAction title="Download" icon={<DownloadOutlined />} href={`/api/download/vault/documents/${d.id}/file`} />,
             },
           ]}
         />

@@ -8,7 +8,7 @@ import { auth } from "@/lib/http";
 /** Shown when the company's account was suspended while they were signed in (the same words the API gives when sign-in itself is refused). */
 const AGENCY_SUSPENDED_MESSAGE = "This company's account is currently suspended. Please contact the company.";
 
-export function LoginForm({ agencySuspended = false }: { agencySuspended?: boolean }) {
+export function LoginForm({ agency, agencySuspended = false }: { agency?: string | null; agencySuspended?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -39,7 +39,7 @@ export function LoginForm({ agencySuspended = false }: { agencySuspended?: boole
         Sign in
       </Button>
       <div className="mt-4 text-center text-sm">
-        <Link href="/forgot-password">Forgot your password?</Link>
+        <Link href={agency ? `/forgot-password?agency=${agency}` : "/forgot-password"}>Forgot your password?</Link>
       </div>
     </Form>
   );

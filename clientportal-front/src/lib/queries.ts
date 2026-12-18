@@ -27,6 +27,8 @@ import type {
   PermissionInfo,
   AnalyticsBreakdown,
   AnalyticsDay,
+  AnalyticsPost,
+  PostReport,
   AnalyticsRatingMonth,
   AnalyticsSite,
   AnalyticsSummary,
@@ -40,6 +42,7 @@ import type {
   PerformanceResponsiveness,
   PortalRole,
   PortalSite,
+  DeployedPersonnel,
   PostingStatus,
   PortalUser,
   RoleInput,
@@ -55,6 +58,20 @@ const keys = {
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: () => bff<PortalUser[]>("users") });
 export const useRoles = () => useQuery({ queryKey: keys.roles, queryFn: () => bff<PortalRole[]>("roles") });
 export const usePermissionCatalog = () => useQuery({ queryKey: keys.permissions, queryFn: () => bff<PermissionInfo[]>("roles/permissions") });
+export const usePersonnel = (siteId?: string) =>
+  useQuery({
+    queryKey: ["personnel", siteId],
+    queryFn: () => bff<DeployedPersonnel>(`sites/personnel${toQuery({ siteId })}`),
+    placeholderData: (previous) => previous,
+  });
+
+export const usePostReport = (from: string, to: string, siteId: string | undefined) =>
+  useQuery({
+    queryKey: ["post-report", from, to, siteId],
+    queryFn: () => bff<PostReport>(`sites/post-report${toQuery({ from, to, siteId })}`),
+    placeholderData: (previous) => previous,
+  });
+
 export const useSites = () => useQuery({ queryKey: keys.sites, queryFn: () => bff<PortalSite[]>("sites") });
 
 /** A mutation that refreshes the given cached lists when it succeeds. */
@@ -101,6 +118,7 @@ export const useAnalyticsSummary = (filters: AnalyticsFilters) => useAnalyticsSe
 export const useAnalyticsDays = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsDay[]>("days", filters);
 export const useAnalyticsBreakdown = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsBreakdown>("breakdown", filters);
 export const useAnalyticsSites = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsSite[]>("sites", filters);
+export const useAnalyticsPosts = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsPost[]>("posts", filters);
 export const useAnalyticsRatings = (filters: AnalyticsFilters) => useAnalyticsSection<AnalyticsRatingMonth[]>("ratings", filters);
 
 export const useCoverage = (filters: AnalyticsFilters) => useAnalyticsSection<PerformanceCoverage>("performance/coverage", filters);
@@ -186,9 +204,6 @@ export const useResetAccess = () => useAction((id: string) => bff(`users/${id}/r
 
 export const useAssignRoles = () =>
   useAction((v: { id: string; roleIds: string[] }) => bff<PortalUser>(`users/${v.id}/roles`, { method: "PUT", json: { roleIds: v.roleIds } }), [keys.users]);
-
-export const useAssignSites = () =>
-  useAction((v: { id: string; siteIds: string[] }) => bff<PortalUser>(`users/${v.id}/sites`, { method: "PUT", json: { siteIds: v.siteIds } }), [keys.users]);
 
 export const useSetActive = () =>
   useAction((v: { id: string; active: boolean }) => bff<PortalUser>(`users/${v.id}/active`, { method: "PUT", json: { active: v.active } }), [keys.users]);

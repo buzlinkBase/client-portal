@@ -3,6 +3,7 @@
 import { CheckCircleFilled, LockOutlined, MinusCircleOutlined } from "@ant-design/icons";
 import { App, Avatar, Button, Form, Input, Tag } from "antd";
 import { useState } from "react";
+import { PageHeader } from "@/components/page-header";
 import { auth } from "@/lib/http";
 import type { SessionUser } from "@/lib/types";
 
@@ -53,8 +54,8 @@ export function AccountView({ me, clientName }: { me: SessionUser; clientName: s
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      <section className="rounded-xl bg-white p-4 sm:p-6">
-        <h1 className="m-0 mb-4 text-xl font-semibold">My account</h1>
+      <section className="cp-card p-4 sm:p-6">
+        <PageHeader title="My account" description="Your details and password." />
         <div className="flex items-center gap-4">
           <Avatar size={56} className="bg-primary/15! text-lg font-semibold text-primary!">
             {initialsOf(me.fullName)}
@@ -70,9 +71,9 @@ export function AccountView({ me, clientName }: { me: SessionUser; clientName: s
         </div>
       </section>
 
-      <section className="rounded-xl bg-white p-4 sm:p-6">
+      <section className="cp-card p-4 sm:p-6">
         <h2 className="m-0 mb-1 text-base font-semibold">Change password</h2>
-        <p className="m-0 mb-4 text-sm text-gray-500">You'll be signed out everywhere and sign in again with the new password.</p>
+        <p className="m-0 mb-4 text-sm text-gray-500">You&apos;ll be signed out everywhere and sign in again with the new password.</p>
         <Form form={form} layout="vertical" requiredMark={false} onFinish={changePassword} className="max-w-md">
           <Form.Item label="Current password" name="currentPassword" rules={[{ required: true, message: "Enter your current password." }]}>
             <Input.Password autoComplete="current-password" prefix={<LockOutlined />} />

@@ -1,4 +1,6 @@
 import "server-only";
+import { cookies } from "next/headers";
+import { isValidHexColor } from "@/lib/brand-palette";
 import type { BrandingView } from "@/lib/types";
 import { ApiError, callApi } from "./api-client";
 
@@ -19,11 +21,19 @@ interface BrandingDto {
   agencyId: string;
   name: string;
   hasLogo: boolean;
+  shortName?: string;
   version: number;
+  primaryColor?: string | null;
 }
 
 export function toView(dto: BrandingDto): BrandingView {
-  return { name: dto.name, logoUrl: dto.hasLogo ? `/api/branding/${dto.agencyId}/logo?v=${dto.version}` : null };
+  return {
+    name: dto.name,
+    shortName: dto.shortName?.trim() || null,
+    // It ends up in the page's styles, so only a plain hex colour is let through.
+    primaryColor: isValidHexColor(dto.primaryColor) ? dto.primaryColor : null,
+    logoUrl: dto.hasLogo ? `/api/branding/${dto.agencyId}/logo?v=${dto.version}` : null,
+  };
 }
 
 // A brand changes rarely and every sign-in page view asks for it: remember each answer (including "none") for a short while.
@@ -46,6 +56,11 @@ export async function brandingOf(agencyId: string | null): Promise<BrandingView 
     if (error instanceof ApiError && error.status === 404) known.set(agencyId, { at: Date.now(), view: null });
     return null;
   }
+}
+
+/** The brand for a signed-out page: a link may name the agency (?agency=...), otherwise it is the one this browser last signed in to. */
+export async function signedOutBranding(agency?: string): Promise<BrandingView | null> {
+  return brandingOf(agencyIdOf(agency) ?? agencyIdOf((await cookies()).get(AGENCY_COOKIE)?.value));
 }
 
 /** The id of the signed-in person's own agency (for the cookie), or null when HRIS has sent no brand. */

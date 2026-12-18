@@ -54,7 +54,7 @@ export function AnalyticsFilterBar({ extra }: { extra?: ReactNode }) {
       <Select
         allowClear
         className="min-w-48"
-        placeholder="All sites"
+        placeholder="All properties"
         value={values.site || undefined}
         options={(sites.data ?? []).map((s) => ({ value: s.id, label: s.name }))}
         onChange={(site) => set({ site: site ?? "" })}

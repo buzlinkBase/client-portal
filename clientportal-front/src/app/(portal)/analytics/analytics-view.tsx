@@ -1,15 +1,18 @@
 "use client";
 
 import { Segmented } from "antd";
+import { PageHeader } from "@/components/page-header";
 import { PostingNotice } from "@/components/posting-notice";
 import { AnalyticsFilterBar, useAnalyticsFilters } from "./analytics-shared";
 import { GuardsTab } from "./guards-tab";
 import { OverviewTab } from "./overview-tab";
 import { PerformanceTab } from "./performance-tab";
+import { PostsTab } from "./posts-tab";
 
 const TABS = [
   { value: "overview", label: "Attendance" },
   { value: "performance", label: "Agency performance" },
+  { value: "posts", label: "Post locations" },
   { value: "guards", label: "Guards" },
 ];
 
@@ -23,9 +26,8 @@ export function AnalyticsView() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-xl bg-white p-4 sm:p-6">
-        <h1 className="m-0 text-xl font-semibold">Analytics</h1>
-        <p className="mt-0 mb-4 text-sm text-gray-500">Attendance, the agency&apos;s performance and each guard&apos;s record, compared with the same number of days before.</p>
+      <div className="cp-card p-4 sm:p-6">
+        <PageHeader title="Analytics" description={<>Attendance, the agency&apos;s performance and each guard&apos;s record, compared with the same number of days before.</>} />
         <div className="mb-3 overflow-x-auto">
           <Segmented value={tab} options={TABS} onChange={(next) => set({ tab: String(next) })} />
         </div>
@@ -34,7 +36,15 @@ export function AnalyticsView() {
 
       <PostingNotice from={filters.from} to={filters.to} />
 
-      {tab === "performance" ? <PerformanceTab filters={filters} /> : tab === "guards" ? <GuardsTab filters={filters} /> : <OverviewTab filters={filters} onShowLonger={showLonger} />}
+      {tab === "performance" ? (
+        <PerformanceTab filters={filters} />
+      ) : tab === "posts" ? (
+        <PostsTab filters={filters} />
+      ) : tab === "guards" ? (
+        <GuardsTab filters={filters} />
+      ) : (
+        <OverviewTab filters={filters} onShowLonger={showLonger} />
+      )}
     </div>
   );
 }
