@@ -1,5 +1,6 @@
 "use client";
 
+import { LoginOutlined } from "@ant-design/icons";
 import { Alert, Button, Form, Input } from "antd";
 import Link from "next/link";
 import { useState } from "react";
@@ -30,17 +31,23 @@ export function LoginForm({ agency, agencySuspended = false }: { agency?: string
       {error ? <Alert type="error" title={error} showIcon className="mb-4" /> : null}
       {!error && agencySuspended ? <Alert type="warning" title={AGENCY_SUSPENDED_MESSAGE} showIcon className="mb-4" /> : null}
       <Form.Item label="Email" name="email" rules={[{ required: true, type: "email", message: "Enter your email." }]}>
-        <Input autoComplete="username" />
+        <Input size="large" autoComplete="username" placeholder="Enter email" />
       </Form.Item>
-      <Form.Item label="Password" name="password" rules={[{ required: true, message: "Enter your password." }]}>
-        <Input.Password autoComplete="current-password" />
+      <Form.Item
+        label={
+          <span className="flex items-baseline">
+            Password
+            <Link href={agency ? `/forgot-password?agency=${agency}` : "/forgot-password"} className="ml-1.5 text-[13px] font-normal">
+              Forgot password?
+            </Link>
+          </span>
+        }
+        name="password" rules={[{ required: true, message: "Enter your password." }]}>
+        <Input.Password size="large" autoComplete="current-password" placeholder="Enter password" />
       </Form.Item>
-      <Button type="primary" htmlType="submit" block loading={busy}>
-        Sign in
+      <Button size="large" type="primary" htmlType="submit" icon={<LoginOutlined />} block loading={busy}>
+        Sign In
       </Button>
-      <div className="mt-4 text-center text-sm">
-        <Link href={agency ? `/forgot-password?agency=${agency}` : "/forgot-password"}>Forgot your password?</Link>
-      </div>
     </Form>
   );
 }

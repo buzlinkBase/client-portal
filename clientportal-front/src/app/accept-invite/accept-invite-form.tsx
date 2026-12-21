@@ -55,7 +55,7 @@ export function AcceptInviteForm({ token, preview }: { token: string; preview: I
         {error ? <Alert type="error" title={error} showIcon className="mb-4" /> : null}
         <p className="mt-0 mb-2 text-sm text-gray-600">Continue to add {preview.clientName} to your account, then sign in with your usual password.</p>
         <p className="mt-0 mb-4 text-xs text-gray-500">
-          If you normally sign in with Google and have no password, choose &quot;Forgot your password?&quot; on the sign-in page to create one for the portal.
+          If you normally sign in with Google and have no password, choose &quot;Forgot password?&quot; on the sign-in page to create one for the portal.
         </p>
         <Button type="primary" block loading={busy} onClick={joinWithExistingAccount}>
           Continue to sign in
@@ -108,7 +108,7 @@ function AccountLinks() {
       <span>
         Already have an account? <Link href="/login">Sign in</Link>
       </span>
-      <Link href="/forgot-password">Forgot your password?</Link>
+      <Link href="/forgot-password">Forgot password?</Link>
     </div>
   );
 }
