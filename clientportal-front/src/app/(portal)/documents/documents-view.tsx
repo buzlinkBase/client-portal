@@ -8,6 +8,7 @@ import { RowAction } from "@/components/row-action";
 import { useGuardDocuments, useGuardRows } from "@/lib/queries";
 import type { GuardDocument, GuardRow } from "@/lib/types";
 import { useUrlFilters } from "@/lib/use-url-filters";
+import { FitTable } from "@/components/fit-table";
 
 const STATUS = {
   Valid: { color: "green", label: "Valid" },
@@ -70,7 +71,7 @@ export function DocumentsView() {
           Clear filters
         </Button>
       </div>
-      <Table<GuardRow>
+      <FitTable<GuardRow>
         rowKey="guardId"
         size="small"
         loading={guards.isLoading}
@@ -83,7 +84,6 @@ export function DocumentsView() {
           ),
         }}
         rowClassName={(g) => (g.expired > 0 ? "bg-red-50" : g.expiringSoon > 0 ? "bg-orange-50" : "")}
-        scroll={{ x: "max-content" }}
         pagination={{ pageSize: 25, hideOnSinglePage: true }}
         columns={[
           { title: "Code", dataIndex: "code" },

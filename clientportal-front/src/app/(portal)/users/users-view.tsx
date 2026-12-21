@@ -1,7 +1,7 @@
 "use client";
 
 import { MailOutlined, MoreOutlined, PlusOutlined, SearchOutlined, TeamOutlined } from "@ant-design/icons";
-import { App, Button, Checkbox, Dropdown, Form, Input, Modal, Segmented, Select, Table, Tag } from "antd";
+import { App, Button, Checkbox, Dropdown, Form, Input, Modal, Segmented, Select, Tag } from "antd";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { RowAction } from "@/components/row-action";
@@ -19,6 +19,7 @@ import {
   useUsers,
 } from "@/lib/queries";
 import type { PortalUser, SessionUser } from "@/lib/types";
+import { FitTable } from "@/components/fit-table";
 
 type StatusFilter = "all" | "active" | "invited" | "inactive";
 
@@ -199,13 +200,12 @@ export function UsersView({ me }: { me: SessionUser }) {
         />
       </div>
 
-      <Table<PortalUser>
+      <FitTable<PortalUser>
         rowKey="id"
         loading={users.isLoading}
         dataSource={shown}
         locale={{ emptyText: all.length === 0 ? "No users yet." : "No users match your search." }}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
-        scroll={{ x: "max-content" }}
         columns={[
           {
             title: "Name",

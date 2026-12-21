@@ -1,7 +1,7 @@
 "use client";
 
 import { SearchOutlined } from "@ant-design/icons";
-import { Alert, Empty, Input, Segmented, Table, Tag } from "antd";
+import { Alert, Empty, Input, Segmented, Tag } from "antd";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
@@ -10,6 +10,7 @@ import { type AnalyticsFilters, useGuardSummaries } from "@/lib/queries";
 import type { GuardSummary } from "@/lib/types";
 import { failure, guardLink, span } from "./analytics-shared";
 import { GuardCharts } from "./guards-charts";
+import { FitTable } from "@/components/fit-table";
 
 /** Below this on-time share a guard's row is marked, so the ones to talk to stand out. */
 const LOW_ON_TIME = 0.8;
@@ -56,12 +57,11 @@ export function GuardsTab({ filters }: { filters: AnalyticsFilters }) {
         {guards.isError ? (
           <Alert type="error" showIcon title={failure(guards.error)} />
         ) : (
-          <Table<GuardSummary>
+          <FitTable<GuardSummary>
             rowKey="guardId"
             size="small"
             loading={!guards.data}
             dataSource={rows}
-            scroll={{ x: "max-content" }}
             pagination={{ pageSize: 25, hideOnSinglePage: true, showSizeChanger: false }}
             className="[&_.row-warn>td]:bg-amber-500/10! [&_tbody>tr]:cursor-pointer"
             rowClassName={(g) => (g.onTimeRate !== null && g.onTimeRate < LOW_ON_TIME) || g.absences > 0 ? "row-warn" : ""}

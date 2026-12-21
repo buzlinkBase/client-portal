@@ -12,6 +12,7 @@ import { P, can } from "@/lib/permissions";
 import { useBill, useBillingSummary, useBills, usePortalPayments, useStatement } from "@/lib/queries";
 import type { BillSettlement, PaymentMethod, PortalBill, PortalPayment, SessionUser, StatementView } from "@/lib/types";
 import { useUrlFilters } from "@/lib/use-url-filters";
+import { FitTable } from "@/components/fit-table";
 
 const DATE = "YYYY-MM-DD";
 
@@ -96,12 +97,11 @@ export function BillingView({ me }: { me: SessionUser }) {
               Clear filters
             </Button>
           </div>
-          <Table<PortalBill>
+          <FitTable<PortalBill>
             rowKey="id"
             size="small"
             loading={bills.isLoading}
             dataSource={rows}
-            scroll={{ x: "max-content" }}
             pagination={{ pageSize: 25, hideOnSinglePage: true }}
             rowClassName={(b) => (b.daysOverdue > 0 ? "bg-red-50" : "")}
             locale={{
@@ -346,12 +346,11 @@ function BillDrawer({ id, canDownload, onClose }: { id: string | null; canDownlo
 function PaymentsTab() {
   const payments = usePortalPayments(true);
   return (
-    <Table<PortalPayment>
+    <FitTable<PortalPayment>
       rowKey="id"
       size="small"
       loading={payments.isLoading}
       dataSource={payments.data ?? []}
-      scroll={{ x: "max-content" }}
       pagination={{ pageSize: 25, hideOnSinglePage: true }}
       locale={{ emptyText: <Empty description="No payments recorded yet." /> }}
       columns={[
