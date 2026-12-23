@@ -1,7 +1,7 @@
 "use client";
 
 import { DownloadOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
-import { App, Button, Empty, Form, Input, InputNumber, Modal, Radio, Select, Table, Tag, TimePicker } from "antd";
+import { App, Button, Empty, Form, Input, InputNumber, Modal, Radio, Select, Tag, TimePicker } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
@@ -9,6 +9,7 @@ import { useCancelManpower, useCreateManpower, useManpower, useSites } from "@/l
 import type { ManpowerRequest, ManpowerStatus } from "@/lib/types";
 import { useUrlFilters } from "@/lib/use-url-filters";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
+import { FitTable } from "@/components/fit-table";
 
 const FILTER_DEFAULTS = { q: "", status: "all", site: "all" };
 
@@ -118,7 +119,7 @@ export function ManpowerView() {
         </Button>
       </div>
 
-      <Table<ManpowerRequest>
+      <FitTable<ManpowerRequest>
         rowKey="id"
         size="small"
         loading={requests.isLoading}
@@ -130,7 +131,6 @@ export function ManpowerView() {
             </Empty>
           ),
         }}
-        scroll={{ x: "max-content" }}
         pagination={{ pageSize: 20, hideOnSinglePage: true }}
         columns={[
           {

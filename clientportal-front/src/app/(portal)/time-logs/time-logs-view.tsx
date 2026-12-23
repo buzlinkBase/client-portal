@@ -16,6 +16,7 @@ import { MobileRangePicker } from "@/components/mobile-range-picker";
 import { PostingNotice } from "@/components/posting-notice";
 import { PeriodSummaryModal, periodSummaryPdfUrl } from "@/components/period-summary-modal";
 import { TimeLogsGrid } from "./time-logs-grid";
+import { FitTable } from "@/components/fit-table";
 
 const DATE = "YYYY-MM-DD";
 const PAGE_SIZE = 50;
@@ -404,13 +405,11 @@ export function TimeLogsView({ me }: { me: SessionUser }) {
 
         {view === "grid" ? <TimeLogsGrid from={from} to={to} siteId={siteId} guard={guard || undefined} /> : null}
 
-        <Table<DtrRow>
+        <FitTable<DtrRow>
           rowKey="id"
           size="middle"
-          sticky
           loading={logs.isLoading || logs.isFetching}
           dataSource={logs.data?.rows ?? []}
-          scroll={{ x: "max-content" }}
           className={`${view === "grid" ? "hidden " : ""}[&_.row-bad>td]:bg-red-500/10! [&_.row-warn>td]:bg-amber-500/10! [&_.row-draft>td]:text-gray-500!`}
           rowClassName={(r) =>
             !r.isFinal ? "row-draft" : r.absent || r.anomalies.some((a) => a.blocking) ? "row-bad" : r.anomalies.length > 0 ? "row-warn" : ""

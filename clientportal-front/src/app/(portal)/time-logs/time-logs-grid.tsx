@@ -5,6 +5,7 @@ import dayjs from "dayjs";
 import Link from "next/link";
 import { useDtrGrid } from "@/lib/queries";
 import type { DtrGridCell, DtrGridRow } from "@/lib/types";
+import { FitTable } from "@/components/fit-table";
 
 const HOLIDAYS = new Set(["Legal", "Special", "DoubleLegal", "RestLegal", "RestSpecial", "RestDoubleLegal"]);
 
@@ -26,15 +27,13 @@ export function TimeLogsGrid({ from, to, siteId, guard }: { from: string; to: st
   if (grid.isError) return <Alert type="error" showIcon title={grid.error instanceof Error ? grid.error.message : "The grid could not be loaded."} />;
 
   return (
-    <Table<DtrGridRow>
+    <FitTable<DtrGridRow>
       rowKey={(r) => `${r.guardId}-${r.shift}`}
       size="small"
       bordered
-      sticky
       loading={grid.isLoading || grid.isFetching}
       dataSource={grid.data?.rows ?? []}
       pagination={false}
-      scroll={{ x: "max-content" }}
       locale={{
         emptyText: (
           <Empty description="No posted time logs for these dates. Days show here once your agency posts them; live attendance is on the Overview.">

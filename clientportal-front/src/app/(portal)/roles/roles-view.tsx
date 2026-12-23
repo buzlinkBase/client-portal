@@ -1,12 +1,13 @@
 "use client";
 
 import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
-import { App, Button, Checkbox, Form, Input, Modal, Table, Tag } from "antd";
+import { App, Button, Checkbox, Form, Input, Modal, Tag } from "antd";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { RowAction } from "@/components/row-action";
 import { useCreateRole, useDeleteRole, usePermissionCatalog, useRoles, useUpdateRole } from "@/lib/queries";
 import type { PermissionInfo, PortalRole } from "@/lib/types";
+import { FitTable } from "@/components/fit-table";
 
 interface RoleForm {
   name: string;
@@ -83,12 +84,11 @@ export function RolesView({ canEdit }: { canEdit: boolean }) {
         }
       />
 
-      <Table<PortalRole>
+      <FitTable<PortalRole>
         rowKey="id"
         loading={roles.isLoading}
         dataSource={roles.data ?? []}
         pagination={false}
-        scroll={{ x: "max-content" }}
         columns={[
           {
             title: "Role",

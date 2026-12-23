@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/page-header";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
 import { useAuditLog } from "@/lib/queries";
 import type { AuditEntry, AuditKind } from "@/lib/types";
+import { FitTable } from "@/components/fit-table";
 
 const DATE = "YYYY-MM-DD";
 const PAGE_SIZE = 25;
@@ -120,12 +121,11 @@ export function ActivityView() {
       {log.isError ? (
         <Alert type="error" showIcon title={log.error instanceof Error ? log.error.message : "The activity log could not be loaded."} />
       ) : (
-        <Table<AuditEntry>
+        <FitTable<AuditEntry>
           rowKey="id"
           size="small"
           loading={log.isLoading}
           dataSource={log.data?.items ?? []}
-          scroll={{ x: "max-content" }}
           className="[&_.row-bad>td]:bg-red-500/10!"
           rowClassName={(e) => (e.status === "FAILED" ? "row-bad" : "")}
           pagination={{ current: page, pageSize: PAGE_SIZE, total: log.data?.total ?? 0, showSizeChanger: false, hideOnSinglePage: true, onChange: setPage }}

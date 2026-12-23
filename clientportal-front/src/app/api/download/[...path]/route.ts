@@ -6,8 +6,10 @@ import { withSession } from "@/server/with-session";
 // Only these file-returning endpoints may be fetched through this route; everything else goes through the JSON proxy.
 const ALLOWED = [
   /^vault\/documents\/[0-9a-f-]{36}\/file$/i,
+  /^vault\/company\/documents\/[0-9a-f-]{36}\/file$/i,
   /^dtr-periods\/[0-9a-f-]{36}\/summary\.pdf$/i,
   /^billing\/bills\/[0-9a-f-]{36}\/bill\.(pdf|xlsx)$/i,
+  /^billing\/payments\/[0-9a-f-]{36}\/files\/[0-9a-f-]{36}$/i,
 ];
 
 // These take their period as query parameters (from, to: dates); nothing else is passed on.
@@ -22,6 +24,14 @@ function apiTarget(path: string, search: URLSearchParams): string | null {
   const to = search.get("to") ?? "";
   return DATE.test(from) && DATE.test(to) ? `${path}?${new URLSearchParams({ from, to })}` : null;
 }
+
+const VIEWABLE = /^(application\/pdf|image\/(png|jpeg))$/i;
+
+/** True when the person asked to view the file and the browser can show it safely. */
+const viewInline = (request: NextRequest, type: string) => request.nextUrl.searchParams.get("view") === "1" && VIEWABLE.test(type.split(";")[0].trim());
+
+/** The API's disposition with "attachment" swapped for "inline", keeping the file name. */
+const inlineDisposition = (disposition: string | null) => (disposition ? disposition.replace(/^\s*attachment/i, "inline") : "inline");
 
 /** Streams a file from the API (a guard document, a period summary, a bill, a statement) using the signed-in user's session. */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
@@ -60,7 +70,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       new NextResponse(body, {
         headers: {
           "Content-Type": type,
-          ...(disposition ? { "Content-Disposition": disposition } : {}),
+          // ?view=1 shows a PDF or picture in the browser tab instead of saving it; anything else still downloads.
+          ...(viewInline(request, type) ? { "Content-Disposition": inlineDisposition(disposition) } : disposition ? { "Content-Disposition": disposition } : {}),
           // A downloaded file must never be interpreted by the browser as something else.
           "X-Content-Type-Options": "nosniff",
           // Browsers refuse to show a PDF under a sandbox policy, and their PDF viewer isolates it anyway.

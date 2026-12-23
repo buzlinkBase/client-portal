@@ -12,6 +12,7 @@ import { useGuardProfile } from "@/lib/queries";
 import type { GuardDay, GuardProfile } from "@/lib/types";
 import { AnalyticsFilterBar, failure, span, timeLogsLink, useAnalyticsFilters } from "../../analytics-shared";
 import { HOURS, RatingMonths } from "../../overview-tab";
+import { FitTable } from "@/components/fit-table";
 
 const MINUTES: Series[] = [
   { key: "late", label: "Late (min)", fill: "fill-orange-500", swatch: "bg-orange-500" },
@@ -176,11 +177,10 @@ export function GuardView({ guardId }: { guardId: string }) {
 
 function DayTable({ days }: { days: GuardDay[] }) {
   return (
-    <Table<GuardDay>
+    <FitTable<GuardDay>
       rowKey={(d) => `${d.date}-${d.timeIn ?? ""}-${d.siteName}`}
       size="small"
       dataSource={days}
-      scroll={{ x: "max-content" }}
       pagination={{ pageSize: 31, hideOnSinglePage: true, showSizeChanger: false }}
       className="[&_.row-bad>td]:bg-red-500/10! [&_.row-warn>td]:bg-amber-500/10!"
       rowClassName={(d) => (d.absent ? "row-bad" : d.lateMinutes > 0 || d.anomalies > 0 ? "row-warn" : "")}

@@ -6,7 +6,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { reason, agency } = await searchParams;
   const branding = await signedOutBranding(agency);
   return (
-    <AuthCard title="Client Portal" subtitle="Sign in to review time records and service updates." branding={branding}>
+    <AuthCard title="Welcome Back" subtitle="Sign in to review time records and service updates." branding={branding}>
       <LoginForm agency={agencyIdOf(agency)} agencySuspended={reason === "agency_suspended"} />
     </AuthCard>
   );

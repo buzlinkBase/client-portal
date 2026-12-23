@@ -238,6 +238,30 @@ export interface GuardDocument {
   fileName: string;
 }
 
+/** A paper of the agency itself (permit, registration, certificate) shared with this client. */
+export interface CompanyDocument {
+  id: string;
+  kind: "BusinessPermit" | "BirRegistration" | "SecRegistration" | "Certificate" | "Insurance" | "Other";
+  title: string;
+  number: string | null;
+  issuedOn: string | null;
+  expiresOn: string | null;
+  status: "NoExpiry" | "Valid" | "ExpiringSoon" | "Expired";
+  daysToExpiry: number | null;
+  fileName: string;
+}
+
+/** The agency details a client may see. */
+export interface CompanyProfile {
+  name: string;
+  registeredName: string;
+  address: string;
+  contact: string;
+  email: string;
+  website: string;
+  tin: string;
+}
+
 export interface Notice {
   id: string;
   title: string;
@@ -716,7 +740,8 @@ export interface NotificationList {
 // ---- billing ----
 
 export type BillSettlement = "Unpaid" | "PartiallyPaid" | "Paid" | "Overpaid";
-export type PaymentMethod = "Cash" | "Check" | "BankTransfer" | "OnlinePayment" | "Other";
+/** "BirCertificate" is not a way of paying: it is how a received 2307 shows among a bill's payments. */
+export type PaymentMethod = "Cash" | "Check" | "BankTransfer" | "OnlinePayment" | "BirCertificate" | "Other";
 
 /** A bill issued to the client: what it bills, what is left to pay and how it stands. */
 export interface PortalBill {
@@ -758,6 +783,53 @@ export interface PortalBillDetail {
   lines: PortalBillLine[];
   payments: { date: string; method: PaymentMethod; reference: string; applied: number }[];
   memos: { memoNo: string; kind: "Credit" | "Debit"; date: string; amount: number; reason: string }[];
+  disputes: PortalDispute[] | null;
+}
+
+export type DisputeState = "Open" | "Resolved" | "Withdrawn" | "Declined";
+
+export interface DisputeMessage {
+  id: string;
+  fromClient: boolean;
+  author: string;
+  text: string;
+  at: string;
+}
+
+/** A dispute on a bill with the replies of both sides. */
+export interface PortalDispute {
+  id: string;
+  invoiceId: string;
+  raisedOn: string;
+  amount: number | null;
+  reason: string;
+  state: DisputeState;
+  resolution: string | null;
+  resolvedOn: string | null;
+  mine: boolean;
+  canReply: boolean;
+  messages: DisputeMessage[];
+}
+
+export type SignoffStatus = "Pending" | "Approved" | "Rejected" | "Disputed";
+
+/** A name on an issued bill that a client user signs digitally. `mine` is the signed-in user's own; `canDecide` is whether it is their turn. */
+export interface PortalBillSignoff {
+  id: string;
+  invoiceId: string;
+  siNo: string | null;
+  periodFrom: string;
+  periodTo: string;
+  amount: number;
+  label: string;
+  name: string;
+  title: string | null;
+  status: SignoffStatus;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  reason: string | null;
+  mine: boolean;
+  canDecide: boolean;
 }
 
 export interface AgingTotals {
@@ -789,6 +861,36 @@ export interface PortalPayment {
   amount: number;
   /** The SI/BS numbers of the bills it settled. */
   bills: string[];
+}
+
+/** A file the agency shared on a payment: the official receipt, the deposit slip. */
+export interface PortalPaymentFile {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  /** The client uploaded it (its 2307), as opposed to the agency. */
+  byClient: boolean;
+  /** The signed-in user uploaded it and the agency has not yet marked the certificate received. */
+  canRemove: boolean;
+}
+
+/** A payment as the agency recorded it. The agency's own notes and the files it hid are not here. */
+export interface PortalPaymentDetail {
+  id: string;
+  date: string;
+  method: PaymentMethod;
+  referenceNo: string | null;
+  bank: string | null;
+  receiptNo: string | null;
+  amount: number;
+  /** The tax the client withheld, covered by its BIR 2307 certificate. */
+  withholding: number;
+  certificateReceivedOn: string | null;
+  bills: { siNo: string; amount: number }[];
+  files: PortalPaymentFile[];
+  /** Tax was withheld and the agency has not yet marked the certificate received: the client may add its 2307. */
+  canUploadCertificate: boolean;
 }
 
 export type StatementEntryKind = "Bill" | "DebitMemo" | "Payment" | "CreditMemo";

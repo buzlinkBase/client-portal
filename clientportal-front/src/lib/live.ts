@@ -72,6 +72,8 @@ export function useLiveConnection(handlers: LiveHandlers, enabled = true) {
         const next = new HubConnectionBuilder()
           .withUrl(first.url, {
             transport: HttpTransportType.WebSockets,
+            // Straight to the WebSocket: with several API instances behind a balancer, a negotiate request and the connect after it may reach different ones.
+            skipNegotiation: true,
             // Called for every handshake, including automatic reconnects; the cached ticket is reused while it is still good.
             accessTokenFactory: currentTicket,
             withCredentials: false,
