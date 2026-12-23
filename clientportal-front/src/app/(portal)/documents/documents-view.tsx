@@ -1,6 +1,6 @@
 "use client";
 
-import { DownloadOutlined, FolderOpenOutlined, SearchOutlined } from "@ant-design/icons";
+import { DownloadOutlined, EyeOutlined, FolderOpenOutlined, SearchOutlined } from "@ant-design/icons";
 import { Button, Drawer, Empty, Input, Segmented, Table, Tag } from "antd";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/page-header";
@@ -122,7 +122,15 @@ export function DocumentsView() {
             {
               title: "Actions",
               align: "right",
-              render: (_, d) => <RowAction title="Download" icon={<DownloadOutlined />} href={`/api/download/vault/documents/${d.id}/file`} />,
+              render: (_, d) =>
+                d.fileName ? (
+                  <div className="flex justify-end gap-1">
+                    <RowAction title="View" icon={<EyeOutlined />} href={`/api/download/vault/documents/${d.id}/file?view=1`} target="_blank" rel="noopener noreferrer" />
+                    <RowAction title="Download" icon={<DownloadOutlined />} href={`/api/download/vault/documents/${d.id}/file`} />
+                  </div>
+                ) : (
+                  <RowAction title="No file attached" icon={<DownloadOutlined />} disabled />
+                ),
             },
           ]}
         />

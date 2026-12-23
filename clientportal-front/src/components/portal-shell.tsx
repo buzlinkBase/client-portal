@@ -31,6 +31,9 @@ import { useStored } from "@/lib/use-stored";
 
 const { Header, Sider, Content } = Layout;
 
+/** How long after the page opens the trial card stays out of the way, so it doesn't greet people the moment they arrive. */
+const TRIAL_CARD_DELAY_MS = 20_000;
+
 /** localStorage flag (suffixed with the person's id): this person already uses the HRIS with a company of their own, so the button says "Go to HRIS". */
 const HRIS_COMPANY_KEY = "cp_hris_has_company";
 
@@ -62,7 +65,14 @@ export function PortalShell({
   // hand hides it for this visit only.
   const [hrisMode, setHrisMode] = useState<"pending" | "try" | "go">("pending");
   const [trialClosed, setTrialClosed] = useState(false);
+  const [trialDue, setTrialDue] = useState(false);
   const hrisCompanyKey = `${HRIS_COMPANY_KEY}:${user.id}`;
+
+  // The trial card shows only after a pause.
+  useEffect(() => {
+    const timer = setTimeout(() => setTrialDue(true), TRIAL_CARD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!hrisUrl) return;
@@ -195,7 +205,7 @@ export function PortalShell({
           </button>
         </Tooltip>
       </div>
-    ) : trialClosed ? null : (
+    ) : trialClosed || !trialDue ? null : (
       <div className="m-3 rounded-xl border border-primary/25 bg-primary/10 p-3">
         <div className="mb-1 flex items-start justify-between gap-2">
           <div className="text-sm font-semibold text-gray-900">Try One Punch HRIS</div>

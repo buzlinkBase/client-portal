@@ -1,5 +1,6 @@
 import {
   AppstoreOutlined,
+  BankOutlined,
   BarChartOutlined,
   ClockCircleOutlined,
   DashboardOutlined,
@@ -50,6 +51,7 @@ export function navSections(user: SessionUser): NavSection[] {
         page("/analytics", <BarChartOutlined />, "Analytics", can(user, P.timeLogsView)),
         page("/personnel", <SolutionOutlined />, "Deployed personnel", can(user, P.timeLogsView)),
         page("/documents", <FileProtectOutlined />, "Guard documents", can(user, P.vaultView)),
+        page("/company", <BankOutlined />, "Company profile", can(user, P.vaultView)),
         page("/manpower", <UsergroupAddOutlined />, "Manpower requests", can(user, P.manpowerRequest)),
         page("/ratings", <StarOutlined />, "Rate our service", can(user, P.ratingsSubmit)),
       ],

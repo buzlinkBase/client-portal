@@ -1,14 +1,20 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { bff } from "./http";
+import { bff, upload } from "./http";
 import type {
   BillingSummary,
   DtrGrid,
   PortalBill,
   PortalBillDetail,
+  PortalBillSignoff,
+  DisputeMessage,
   PortalPayment,
+  PortalPaymentDetail,
+  PortalPaymentFile,
   StatementView,
+  CompanyDocument,
+  CompanyProfile,
   GuardDocument,
   GuardRow,
   ManpowerRequest,
@@ -162,6 +168,10 @@ export const useGuardRows = () => useQuery({ queryKey: ["vault-guards"], queryFn
 export const useGuardDocuments = (guardId: string | null) =>
   useQuery({ queryKey: ["vault-documents", guardId], queryFn: () => bff<GuardDocument[]>(`vault/documents${toQuery({ guardId: guardId ?? undefined })}`), enabled: !!guardId });
 
+export const useCompanyProfile = () => useQuery({ queryKey: ["company-profile"], queryFn: () => bff<CompanyProfile>("vault/company/profile") });
+
+export const useCompanyDocuments = () => useQuery({ queryKey: ["company-documents"], queryFn: () => bff<CompanyDocument[]>("vault/company/documents") });
+
 export const useNotices = () => useQuery({ queryKey: ["notices"], queryFn: () => bff<Notice[]>("notices") });
 
 export const useMyRatings = () => useQuery({ queryKey: ["my-ratings"], queryFn: () => bff<MyRating[]>("ratings/mine") });
@@ -272,8 +282,52 @@ export const useBills = () => useQuery({ queryKey: [...BILLING_KEY, "bills"], qu
 export const useBill = (id: string | null) =>
   useQuery({ queryKey: [...BILLING_KEY, "bill", id], queryFn: () => bff<PortalBillDetail>(`billing/bills/${id}`), enabled: !!id });
 
+/** The bills waiting for the signed-in user's digital signature. */
+export const useMySignoffs = () => useQuery({ queryKey: [...BILLING_KEY, "signoffs"], queryFn: () => bff<PortalBillSignoff[]>("billing/signoffs") });
+
+/** Every signature one bill asks for, and where each stands. */
+export const useBillSignoffs = (id: string | null) =>
+  useQuery({ queryKey: [...BILLING_KEY, "bill-signoffs", id], queryFn: () => bff<PortalBillSignoff[]>(`billing/bills/${id}/signoffs`), enabled: !!id });
+
+/** Approves the user's own signature on a bill, or disputes it: the reason, and the amount in question when it names one. */
+export const useDecideSignoff = () =>
+  useAction(
+    (v: { id: string; approve: boolean; reason?: string; amount?: number | null }) =>
+      bff<PortalBillSignoff>(`billing/signoffs/${v.id}/${v.approve ? "approve" : "reject"}`, {
+        method: "POST",
+        json: v.approve ? undefined : { reason: v.reason ?? "", amount: v.amount ?? null },
+      }),
+    [BILLING_KEY],
+  );
+
+/** The client answers in one of its disputes. */
+export const useReplyDispute = () =>
+  useAction((v: { id: string; text: string }) => bff<DisputeMessage>(`billing/disputes/${v.id}/reply`, { method: "POST", json: { text: v.text } }), [BILLING_KEY]);
+
+/** The client takes a dispute back; the approval it held is open again. */
+export const useWithdrawDispute = () =>
+  useAction((id: string) => bff<void>(`billing/disputes/${id}/withdraw`, { method: "POST" }), [BILLING_KEY]);
+
 export const usePortalPayments = (enabled: boolean) =>
   useQuery({ queryKey: [...BILLING_KEY, "payments"], queryFn: () => bff<PortalPayment[]>("billing/payments"), enabled });
+
+export const usePortalPayment = (id: string | null) =>
+  useQuery({ queryKey: [...BILLING_KEY, "payment", id], queryFn: () => bff<PortalPaymentDetail>(`billing/payments/${id}`), enabled: !!id });
+
+/** The client adds its BIR 2307 to a payment it withheld tax on. */
+export const useUploadCertificate = () =>
+  useAction(
+    (v: { id: string; file: File }) => {
+      const form = new FormData();
+      form.append("file", v.file);
+      return upload<PortalPaymentFile>(`/api/upload/billing-certificate/${v.id}`, form);
+    },
+    [BILLING_KEY],
+  );
+
+/** The client takes back a certificate it uploaded. */
+export const useRemoveCertificate = () =>
+  useAction((v: { id: string; fileId: string }) => bff<void>(`billing/payments/${v.id}/files/${v.fileId}`, { method: "DELETE" }), [BILLING_KEY]);
 
 export const useStatement = (range: { from: string; to: string }) =>
   useQuery({ queryKey: [...BILLING_KEY, "statement", range], queryFn: () => bff<StatementView>(`billing/statement${toQuery(range)}`) });
