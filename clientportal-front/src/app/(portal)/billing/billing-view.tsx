@@ -18,6 +18,7 @@ import { Alert, App, Button, Descriptions, Drawer, Empty, Input, InputNumber, Mo
 import dayjs, { type Dayjs } from "dayjs";
 import { useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/page-header";
+import { PaymentProofs } from "@/components/payment-proofs";
 import { RowAction } from "@/components/row-action";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
 import { peso } from "@/lib/format";
@@ -638,6 +639,7 @@ function PaymentsTab() {
     return <Alert type="error" showIcon title={payments.error instanceof Error ? payments.error.message : "The payments could not be loaded."} />;
   return (
     <>
+      <PaymentProofs />
       <FitTable<PortalPayment>
         rowKey="id"
         size="small"

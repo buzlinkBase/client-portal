@@ -10,6 +10,7 @@ const ALLOWED = [
   /^dtr-periods\/[0-9a-f-]{36}\/summary\.pdf$/i,
   /^billing\/bills\/[0-9a-f-]{36}\/bill\.(pdf|xlsx)$/i,
   /^billing\/payments\/[0-9a-f-]{36}\/files\/[0-9a-f-]{36}$/i,
+  /^billing\/payment-proofs\/[0-9a-f-]{36}\/files\/[0-9a-f-]{36}$/i,
 ];
 
 // These take their period as query parameters (from, to: dates); nothing else is passed on.

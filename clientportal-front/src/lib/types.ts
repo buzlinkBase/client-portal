@@ -893,6 +893,28 @@ export interface PortalPaymentDetail {
   canUploadCertificate: boolean;
 }
 
+/** Something the client told the agency it paid. Accounting records the payment or turns the notice down. */
+export interface PaymentProof {
+  id: string;
+  siNo: string | null;
+  amount: number;
+  paidOn: string;
+  referenceNo: string | null;
+  notes: string | null;
+  sentBy: string | null;
+  sentAt: string;
+  state: "Waiting" | "Accepted" | "Rejected";
+  /** Why it was turned down, or the number of the receipt made from it. */
+  decision: string | null;
+  file: { id: string; fileName: string; contentType: string } | null;
+}
+
+export interface PaymentProofs {
+  /** The agency receives proofs of payment through the portal. */
+  canSend: boolean;
+  proofs: PaymentProof[];
+}
+
 export type StatementEntryKind = "Bill" | "DebitMemo" | "Payment" | "CreditMemo";
 
 export interface StatementView {
