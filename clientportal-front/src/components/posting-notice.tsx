@@ -1,5 +1,6 @@
 "use client";
 
+import { HistoryOutlined } from "@ant-design/icons";
 import { Alert, Button, Popover } from "antd";
 import dayjs from "dayjs";
 import { dateSpan } from "@/lib/date-span";
@@ -37,7 +38,6 @@ export function PostingNotice({
   const more = (
     <div className="flex max-w-xs flex-col gap-2 text-sm">
       <div>Until a day is posted, schedule changes and corrections can still change its hours, lateness and property.</div>
-      {through ? <div>Latest posted day: {dayjs(through).format("MMM D, YYYY")}.</div> : null}
       {data.unpostedRecords > 0 ? (
         <div>
           Daily records waiting to be posted: {data.unpostedRecords}.
@@ -59,7 +59,7 @@ export function PostingNotice({
           <div>
             <span className="font-semibold">{title}</span>
             <span className="block text-sm">
-              Your agency still has to post these time logs.{" "}
+              Your agency still has to post these time logs.{through ? ` Latest posted day: ${dayjs(through).format("MMM D, YYYY")}.` : ""}{" "}
               <Popover content={more} trigger="click">
                 <Button type="link" size="small" className="h-auto! p-0!">
                   Learn more
@@ -68,7 +68,7 @@ export function PostingNotice({
             </span>
           </div>
           {onShowPosted && nonePosted && through ? (
-            <Button size="small" onClick={() => onShowPosted(through)}>
+            <Button type="primary" icon={<HistoryOutlined />} onClick={() => onShowPosted(through)}>
               Show latest posted days
             </Button>
           ) : null}
