@@ -8,6 +8,7 @@ import type {
   PortalBill,
   PortalBillDetail,
   PortalBillSignoff,
+  MySignature,
   DisputeMessage,
   PaymentProof,
   PaymentProofs,
@@ -290,6 +291,18 @@ export const useMySignoffs = () => useQuery({ queryKey: [...BILLING_KEY, "signof
 /** Every signature one bill asks for, and where each stands. */
 export const useBillSignoffs = (id: string | null) =>
   useQuery({ queryKey: [...BILLING_KEY, "bill-signoffs", id], queryFn: () => bff<PortalBillSignoff[]>(`billing/bills/${id}/signoffs`), enabled: !!id });
+
+const MY_SIGNATURE_KEY = ["my-signature"] as const;
+
+export const useMySignature = () => useQuery({ queryKey: MY_SIGNATURE_KEY, queryFn: () => bff<MySignature>("billing/my-signature") });
+
+export function useSaveMySignature() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (image: string) => bff<MySignature>("billing/my-signature", { method: "PUT", json: { image } }),
+    onSuccess: (saved) => client.setQueryData(MY_SIGNATURE_KEY, saved),
+  });
+}
 
 /** Approves the user's own signature on a bill, or disputes it: the reason, and the amount in question when it names one. */
 export const useDecideSignoff = () =>

@@ -96,10 +96,20 @@ export function GuardView({ guardId }: { guardId: string }) {
               <Tile label="Regular / OT hrs" value={`${data.summary.regularHours.toFixed(1)} / ${data.summary.overtimeHours.toFixed(1)}`} />
               <Tile label="Flagged by checks" value={data.summary.anomalies} tone={data.summary.anomalies > 0 ? "warn" : undefined} />
             </div>
-            {data.days.length === 0 ? (
+            {data.days.length === 0 && !data.notPosted?.length ? (
               <Empty className="mt-4" description="No days at your properties in this range. Pick a longer range above." />
             ) : null}
           </Card>
+
+          {data.notPosted?.length ? (
+            <Card title="Not posted yet" extra={<Tag color="gold">Provisional</Tag>}>
+              <p className="mt-0 mb-3 text-sm text-gray-500">
+                From the live punches, as on the Overview. These days are not in the figures above until your agency posts them, and lateness and hours may
+                still change.
+              </p>
+              <PendingDayTable days={data.notPosted} />
+            </Card>
+          ) : null}
 
           {data.days.length > 0 ? (
             <>
@@ -172,6 +182,48 @@ export function GuardView({ guardId }: { guardId: string }) {
         </>
       )}
     </div>
+  );
+}
+
+/** The live punches of days not posted yet: where, which shift, in and out, and how late. No hours: those are worked out when posted. */
+function PendingDayTable({ days }: { days: GuardDay[] }) {
+  return (
+    <Table<GuardDay>
+      rowKey={(d) => `${d.date}-${d.timeIn ?? ""}-${d.siteName}`}
+      size="small"
+      dataSource={days}
+      pagination={false}
+      scroll={{ x: "max-content" }}
+      columns={[
+        { title: "Date", render: (_, d) => <span className="whitespace-nowrap">{dayjs(d.date).format("ddd, MMM D")}</span> },
+        {
+          title: "Property · post location",
+          render: (_, d) => (
+            <div>
+              <div>{d.siteName}</div>
+              <div className="text-xs text-gray-500">
+                {d.postName}
+                {d.role && d.role !== "Regular" ? ` · ${d.role}` : ""}
+              </div>
+            </div>
+          ),
+        },
+        { title: "Shift", dataIndex: "shiftName" },
+        {
+          title: "In – out",
+          render: (_, d) => (
+            <span className="font-mono whitespace-nowrap">
+              {time(d.timeIn)} – {time(d.timeOut)}
+            </span>
+          ),
+        },
+        {
+          title: "Arrival",
+          render: (_, d) => <span className={d.lateMinutes > 0 ? "text-amber-600" : ""}>{arrival(d.arrivalMinutes)}</span>,
+        },
+        { title: "Left early", align: "right", render: (_, d) => (d.undertimeMinutes > 0 ? `${d.undertimeMinutes}m` : "—") },
+      ]}
+    />
   );
 }
 
