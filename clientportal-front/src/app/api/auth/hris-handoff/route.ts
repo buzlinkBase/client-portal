@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { callApi } from "@/server/api-client";
 import { hrisOrigin } from "@/server/hris";
-import { checkRequest } from "@/server/request-guard";
 import { withSession } from "@/server/with-session";
 
 /**
@@ -9,9 +8,6 @@ import { withSession } from "@/server/with-session";
  * HRIS opens already signed in. The code works once and for about a minute; the portal's own tokens never leave this server.
  */
 export async function POST(request: NextRequest) {
-  const refused = checkRequest(request.method, request.headers);
-  if (refused) return NextResponse.json({ error: refused }, { status: 403 });
-
   const origin = hrisOrigin();
   if (!origin) return NextResponse.json({ error: "One Punch HRIS isn't set up for this portal." }, { status: 404 });
 

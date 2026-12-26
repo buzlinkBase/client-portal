@@ -1,25 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, openSession } from "@/server/session";
+import { shellEnv } from "@onepunch/client-core/server/env";
+import { shellProxy } from "@onepunch/client-core/server/proxy";
 
-const PUBLIC_PATHS = new Set(["/login", "/accept-invite", "/forgot-password", "/reset-password"]);
+/** Pages that are Client Admin's now. Links to them are in emails already sent, so their tokens are passed along. */
+const MOVED = new Set(["/login", "/accept-invite", "/forgot-password", "/reset-password", "/users", "/roles", "/activity"]);
 
-/**
- * Runs before every page request (not /api routes, which answer 401 themselves). No valid session means the
- * sign-in page. The real authorization is the API's; this only decides what to render.
- */
-export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  const session = await openSession(request.cookies.get(SESSION_COOKIE)?.value);
-
-  if (!session) {
-    return PUBLIC_PATHS.has(pathname) ? NextResponse.next() : NextResponse.redirect(new URL("/login", request.url));
-  }
-  if (pathname === "/login" || pathname === "/forgot-password") {
-    return NextResponse.redirect(new URL("/", request.url));
-  }
-  return NextResponse.next();
+/** Runs before every page (not /api routes, which answer 401 themselves): signed-out people go to Client Admin to sign in. */
+export function proxy(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const { admin, clientportal } = shellEnv().appUrls;
+  if (MOVED.has(pathname)) return NextResponse.redirect(new URL(`${pathname}${search}`, admin));
+  return shellProxy(request, { appUrl: clientportal ?? request.nextUrl.origin });
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon.svg).*)"],
+  matcher: ["/((?!api/|_next/static|_next/image|favicon.ico|icon.svg).*)"],
 };

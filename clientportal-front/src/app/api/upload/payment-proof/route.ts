@@ -1,8 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ApiError, CLIENT_HEADER } from "@/server/api-client";
-import { env, portalApiBase } from "@/server/env";
-import { checkRequest } from "@/server/request-guard";
-import { signedHeaders } from "@/server/sign-request";
+import { portalApiBase, signingKey } from "@/server/env";
+import { signedHeaders } from "@onepunch/client-core/server/sign-request";
 import { withSession } from "@/server/with-session";
 
 // The API takes up to 6 MB for the whole request; the file itself is checked there (type, size, count).
@@ -11,9 +10,6 @@ const FIELDS = ["invoiceId", "amount", "paidOn", "referenceNo", "notes"];
 
 /** Passes the notice of a payment the client made (amount, date, reference, bill, slip) on to the API, using the signed-in user's session. */
 export async function POST(request: NextRequest) {
-  const refused = checkRequest(request.method, request.headers);
-  if (refused) return NextResponse.json({ error: refused }, { status: 403 });
-
   let incoming: FormData;
   try {
     incoming = await request.formData();
@@ -43,7 +39,7 @@ export async function POST(request: NextRequest) {
       try {
         response = await fetch(url, {
           method: "POST",
-          headers: signedHeaders(env().signingKey, "POST", url, { Accept: "application/json", Authorization: `Bearer ${token}`, [CLIENT_HEADER]: clientId, "Content-Type": type }, body),
+          headers: signedHeaders(signingKey(), "POST", url, { Accept: "application/json", Authorization: `Bearer ${token}`, [CLIENT_HEADER]: clientId, "Content-Type": type }, body),
           body,
           cache: "no-store",
           signal: AbortSignal.timeout(60_000),

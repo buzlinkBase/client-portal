@@ -31,6 +31,8 @@ const csp = [
 const config: NextConfig = {
   output: "standalone",
   turbopack: { root: path.resolve(import.meta.dirname) },
+  // The packages every client app shares ship TypeScript source.
+  transpilePackages: ["@onepunch/client-core", "@onepunch/client-ui"],
   poweredByHeader: false,
   reactStrictMode: true,
   async headers() {

@@ -1,6 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { callApi } from "@/server/api-client";
-import { checkRequest } from "@/server/request-guard";
 import { withSession } from "@/server/with-session";
 
 interface Ticket {
@@ -14,9 +13,6 @@ interface Ticket {
  * Without PORTAL_HUB_URL (the API's address as a browser can reach it) live updates are simply off, and the bell falls back to polling.
  */
 export async function POST(request: NextRequest) {
-  const refused = checkRequest(request.method, request.headers);
-  if (refused) return NextResponse.json({ error: refused }, { status: 403 });
-
   const hubUrl = process.env.PORTAL_HUB_URL?.replace(/\/+$/, "");
   if (!hubUrl) return NextResponse.json({ enabled: false });
 

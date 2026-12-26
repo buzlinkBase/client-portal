@@ -7,24 +7,6 @@ export interface SessionUser {
   permissions: string[];
 }
 
-/** A client the person can work in; someone invited to several picks between them in the top bar. */
-export interface ClientChoice {
-  id: string;
-  name: string;
-}
-
-/** What the API returns from login / accept-invite / refresh. */
-export interface AuthResult {
-  accessToken: string;
-  refreshToken: string;
-  expiresAt: string;
-  refreshExpiresAt: string;
-  user: SessionUser;
-  clients?: ClientChoice[] | null;
-  /** A refresh that got new tokens but could not check access because a platform service was down: keep the user already held. */
-  degraded?: boolean;
-}
-
 /** What the accept-invitation page shows before asking for anything. */
 export interface InvitePreview {
   email: string;
@@ -33,33 +15,6 @@ export interface InvitePreview {
   companyName: string;
   valid: boolean;
   accountExists: boolean;
-}
-
-export interface PortalUser {
-  id: string;
-  email: string;
-  fullName: string;
-  isActive: boolean;
-  isClientAdmin: boolean;
-  invitePending: boolean;
-  lastLoginAt: string | null;
-  roleIds: string[];
-}
-
-export interface PortalRole {
-  id: string;
-  name: string;
-  description: string | null;
-  isBuiltIn: boolean;
-  permissions: string[];
-}
-
-export interface PermissionInfo {
-  key: string;
-  module: string;
-  description: string;
-  /** Whether the signed-in user may hand this permission out. */
-  available: boolean;
 }
 
 export interface PortalSite {
@@ -463,19 +418,6 @@ export interface LiveTrends {
   points: TrendPoint[];
 }
 
-export interface InviteUserInput {
-  email: string;
-  fullName: string;
-  roleIds: string[];
-  makeClientAdmin: boolean;
-}
-
-export interface RoleInput {
-  name: string;
-  description: string;
-  permissions: string[];
-}
-
 export interface PortalNotification {
   id: string;
   type: string;
@@ -485,17 +427,6 @@ export interface PortalNotification {
   link: string | null;
   createdAt: string;
   read: boolean;
-}
-
-/** How the agency presents itself to its clients: its company name and logo (sent by HRIS). */
-export interface BrandingView {
-  name: string;
-  /** The agency's short name from its HRIS Company Settings; null when it has none. */
-  shortName?: string | null;
-  /** The agency's colour (#RRGGBB) from its HRIS Company Settings; null keeps the portal's teal. */
-  primaryColor?: string | null;
-  /** Same-origin address of the logo, or null when the agency has none (the portal's own mark is shown). */
-  logoUrl: string | null;
 }
 
 /** What a range of time logs adds up to. `late` and `absent` count day records. */
@@ -514,35 +445,6 @@ export interface AnalyticsGuard {
   guardName: string;
   days: number;
   minutes: number;
-}
-
-export type AuditKind = "changes" | "access" | "views";
-
-/** One entry of the activity log. */
-export interface AuditEntry {
-  id: string;
-  /** CREATE, UPDATE, DELETE, LOGIN, LOGOUT, VIEW, EXPORT, ... */
-  action: string;
-  area: string;
-  entityType: string | null;
-  resourceId: string | null;
-  userId: string | null;
-  userName: string | null;
-  description: string;
-  timestamp: string;
-  status: "SUCCESS" | "FAILED";
-  ipAddress: string | null;
-  clientId: string | null;
-  clientName: string | null;
-  kind: AuditKind;
-  changes: { property: string; oldValue: string | null; newValue: string | null }[];
-}
-
-export interface AuditPage {
-  items: AuditEntry[];
-  total: number;
-  page: number;
-  pageSize: number;
 }
 
 /** How final a range's attendance is: only days the agency has posted are final. */

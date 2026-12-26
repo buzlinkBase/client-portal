@@ -1,22 +1,13 @@
 import "server-only";
-import { env, portalApiBase } from "./env";
-import { signedHeaders } from "./sign-request";
+import { APP_CLOSED, CLIENT_HEADER, COMPANY_SUSPENDED } from "@onepunch/client-core/codes";
+import { ApiError } from "@onepunch/client-core/server/api-client";
+import { signedHeaders } from "@onepunch/client-core/server/sign-request";
+import { portalApiBase, signingKey } from "./env";
 
-/** An API call that failed: the HTTP status and a message safe to show the user. */
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-    /** A stable reason from the API for the few refusals the page words itself, e.g. "agency_suspended". */
-    readonly code?: string,
-  ) {
-    super(message);
-    this.name = "ApiError";
-  }
-}
+export { ApiError, CLIENT_HEADER };
 
-/** The agency that runs this client is suspended or on hold: nobody of its clients can use the portal for now. */
-export const AGENCY_SUSPENDED = "agency_suspended";
+/** The API's reasons for closing the portal to someone, as the codes every client app reacts to. */
+const CODES: Record<string, string> = { agency_suspended: COMPANY_SUSPENDED, portal_not_in_plan: APP_CLOSED };
 
 interface Envelope {
   message?: string;
@@ -38,9 +29,6 @@ export interface CallOptions {
   /** The client the request is for; someone in several clients must say which (the API reads it from X-Client-Id). */
   clientId?: string;
 }
-
-/** The header the portal API reads the working client from. */
-export const CLIENT_HEADER = "X-Client-Id";
 
 export interface ApiResult<T = unknown> {
   status: number;
@@ -65,7 +53,7 @@ export async function callApi<T = unknown>(path: string, options: CallOptions = 
     const method = options.method ?? "GET";
     response = await fetch(url, {
       method,
-      headers: signedHeaders(env().signingKey, method, url, headers, body),
+      headers: signedHeaders(signingKey(), method, url, headers, body),
       body,
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
@@ -90,7 +78,7 @@ export async function callApi<T = unknown>(path: string, options: CallOptions = 
     const message = isEnvelope(parsed) && parsed.message ? parsed.message : "The request failed.";
     const data = isEnvelope(parsed) ? parsed.data : undefined;
     const code = typeof data === "object" && data !== null && "code" in data && typeof data.code === "string" ? data.code : undefined;
-    throw new ApiError(response.status, message, code);
+    throw new ApiError(response.status, message, code && (CODES[code] ?? code));
   }
   return { status: response.status, data: (isEnvelope(parsed) ? parsed.data : parsed) as T };
 }

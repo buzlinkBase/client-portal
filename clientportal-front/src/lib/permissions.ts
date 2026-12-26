@@ -2,11 +2,6 @@ import type { SessionUser } from "./types";
 
 /** Mirror of the API's permission keys that the UI gates on. The API enforces them; this only decides what to show. */
 export const P = {
-  usersView: "users:view",
-  usersInvite: "users:invite",
-  usersAssignRoles: "users:assign-roles",
-  usersManage: "users:manage",
-  rolesManage: "roles:manage",
   timeLogsView: "timelogs:view",
   timeLogsReview: "timelogs:review",
   timeLogsSignoff: "timelogs:signoff",

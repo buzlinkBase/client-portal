@@ -1,8 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ApiError, CLIENT_HEADER } from "@/server/api-client";
-import { env, portalApiBase } from "@/server/env";
-import { checkRequest } from "@/server/request-guard";
-import { signedHeaders } from "@/server/sign-request";
+import { portalApiBase, signingKey } from "@/server/env";
+import { signedHeaders } from "@onepunch/client-core/server/sign-request";
 import { withSession } from "@/server/with-session";
 
 const ID = /^[0-9a-f-]{36}$/i;
@@ -13,9 +12,6 @@ type Context = { params: Promise<{ id: string }> };
 
 /** Passes the client's BIR 2307 certificate for one of its payments on to the API, using the signed-in user's session. */
 export async function POST(request: NextRequest, { params }: Context) {
-  const refused = checkRequest(request.method, request.headers);
-  if (refused) return NextResponse.json({ error: refused }, { status: 403 });
-
   const { id } = await params;
   if (!ID.test(id)) return NextResponse.json({ error: "Not found." }, { status: 404 });
 
@@ -44,7 +40,7 @@ export async function POST(request: NextRequest, { params }: Context) {
       try {
         response = await fetch(url, {
           method: "POST",
-          headers: signedHeaders(env().signingKey, "POST", url, { Accept: "application/json", Authorization: `Bearer ${token}`, [CLIENT_HEADER]: clientId, "Content-Type": type }, body),
+          headers: signedHeaders(signingKey(), "POST", url, { Accept: "application/json", Authorization: `Bearer ${token}`, [CLIENT_HEADER]: clientId, "Content-Type": type }, body),
           body,
           cache: "no-store",
           signal: AbortSignal.timeout(60_000),

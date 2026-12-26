@@ -17,6 +17,12 @@ importers:
       '@microsoft/signalr':
         specifier: ^10.0.11
         version: 10.0.11
+      '@onepunch/client-core':
+        specifier: file:../../client-shell/packages/client-core
+        version: file:../../client-shell/packages/client-core(next@16.4.5(@babel/core@7.29.7)(@playwright/test@1.66.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      '@onepunch/client-ui':
+        specifier: file:../../client-shell/packages/client-ui
+        version: file:../../client-shell/packages/client-ui(@ant-design/icons@6.3.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@onepunch/client-core@file:../../client-shell/packages/client-core(next@16.4.5(@babel/core@7.29.7)(@playwright/test@1.66.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(antd@6.6.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(dayjs@1.11.23)(react@19.3.0)
       '@tanstack/react-query':
         specifier: ^5.104.1
         version: 5.104.2(react@19.3.0)
@@ -26,9 +32,6 @@ importers:
       dayjs:
         specifier: ^1.11.23
         version: 1.11.23
-      jose:
-        specifier: ^6.2.12
-        version: 6.2.12
       next:
         specifier: ^16.4.5
         version: 16.4.5(@babel/core@7.29.7)(@playwright/test@1.66.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -41,9 +44,6 @@ importers:
       server-only:
         specifier: ^0.0.1
         version: 0.0.1
-      zod:
-        specifier: ^4.6.5
-        version: 4.6.7
     devDependencies:
       '@playwright/test':
         specifier: ^1.66.1
@@ -543,6 +543,26 @@ packages:
   '@nolyfill/is-core-module@1.0.39':
     resolution: {integrity: sha512-nn5ozdjYQpUCZlWGuxcJY/KpxkWQs4DcbMCmKojjyrYDEAGy4Ce19NN4v5MduafTwJlbKc99UA8YhSVqq9yPZA==}
     engines: {node: '>=12.4.0'}
+
+  '@onepunch/client-core@file:../../client-shell/packages/client-core':
+    resolution: {directory: ../../client-shell/packages/client-core, type: directory}
+    peerDependencies:
+      next: ^16.4.5
+      react: ^19.2.7
+    peerDependenciesMeta:
+      next:
+        optional: true
+      react:
+        optional: true
+
+  '@onepunch/client-ui@file:../../client-shell/packages/client-ui':
+    resolution: {directory: ../../client-shell/packages/client-ui, type: directory}
+    peerDependencies:
+      '@ant-design/icons': ^6.3.2
+      '@onepunch/client-core': ^0.1.0
+      antd: ^6.3.6
+      dayjs: ^1.11.0
+      react: ^19.2.7
 
   '@playwright/test@1.66.1':
     resolution: {integrity: sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA==}
@@ -2964,6 +2984,23 @@ snapshots:
       fastq: 1.20.3
 
   '@nolyfill/is-core-module@1.0.39': {}
+
+  '@onepunch/client-core@file:../../client-shell/packages/client-core(next@16.4.5(@babel/core@7.29.7)(@playwright/test@1.66.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)':
+    dependencies:
+      jose: 6.2.12
+      server-only: 0.0.1
+      zod: 4.6.7
+    optionalDependencies:
+      next: 16.4.5(@babel/core@7.29.7)(@playwright/test@1.66.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      react: 19.3.0
+
+  '@onepunch/client-ui@file:../../client-shell/packages/client-ui(@ant-design/icons@6.3.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(@onepunch/client-core@file:../../client-shell/packages/client-core(next@16.4.5(@babel/core@7.29.7)(@playwright/test@1.66.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0))(antd@6.6.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(dayjs@1.11.23)(react@19.3.0)':
+    dependencies:
+      '@ant-design/icons': 6.3.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@onepunch/client-core': file:../../client-shell/packages/client-core(next@16.4.5(@babel/core@7.29.7)(@playwright/test@1.66.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+      antd: 6.6.6(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      dayjs: 1.11.23
+      react: 19.3.0
 
   '@playwright/test@1.66.1':
     dependencies:

@@ -1,13 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { callApi } from "@/server/api-client";
-import { checkRequest, clientIp } from "@/server/request-guard";
+import { clientIp } from "@onepunch/client-core/server/request-guard";
 import { withSession } from "@/server/with-session";
 
 /** The only API areas the browser may reach through this proxy. */
 // "live" is the attendance dashboard; its agency-only parts are refused to client users by the API.
 const ALLOWED_AREAS = new Set([
-  "users",
-  "roles",
   "sites",
   "dtr",
   "dtr-periods",
@@ -18,7 +16,6 @@ const ALLOWED_AREAS = new Set([
   "notifications",
   "live",
   "analytics",
-  "audit",
   "billing",
 ]);
 const SEGMENT = /^[A-Za-z0-9._~-]+$/;
@@ -31,9 +28,6 @@ function routeFor(segments: string[] | undefined): string | null {
 }
 
 async function handle(request: NextRequest, { params }: Context): Promise<NextResponse> {
-  const refused = checkRequest(request.method, request.headers);
-  if (refused) return NextResponse.json({ error: refused }, { status: 403 });
-
   const apiPath = routeFor((await params).path);
   // Files have their own routes (the CSV export, /api/download for PDF and Excel): this proxy only speaks JSON.
   if (!apiPath || /\.(csv|pdf|xlsx)$/i.test(apiPath)) return NextResponse.json({ error: "Not found." }, { status: 404 });

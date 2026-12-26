@@ -5,34 +5,16 @@ import {
   ClockCircleOutlined,
   DashboardOutlined,
   FileProtectOutlined,
-  HistoryOutlined,
   NotificationOutlined,
-  SafetyCertificateOutlined,
-  SettingOutlined,
   SolutionOutlined,
   StarOutlined,
-  TeamOutlined,
   UsergroupAddOutlined,
   WalletOutlined,
 } from "@ant-design/icons";
+import type { NavSection } from "@onepunch/client-ui/shell/navigation";
 import type { ReactNode } from "react";
 import { P, can } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/types";
-
-export interface NavPage {
-  /** The page's path. */
-  path: string;
-  label: string;
-  icon: ReactNode;
-}
-
-export interface NavSection {
-  key: string;
-  /** Null for the pages that sit at the top of the menu on their own. */
-  title: string | null;
-  icon: ReactNode;
-  pages: NavPage[];
-}
 
 /**
  * The pages this person may open, grouped by what they come here to do; a group with nothing they may open is left out. The sidebar, the
@@ -58,26 +40,8 @@ export function navSections(user: SessionUser): NavSection[] {
     },
     { key: "billing", title: "Billing", icon: <WalletOutlined />, pages: [page("/billing", <WalletOutlined />, "Bills & payments", can(user, P.invoicesView))] },
     { key: "comms", title: "Communication", icon: <NotificationOutlined />, pages: [page("/notices", <NotificationOutlined />, "Notices", can(user, P.noticesView))] },
-    {
-      key: "admin",
-      title: "Administration",
-      icon: <SettingOutlined />,
-      pages: [
-        page("/users", <TeamOutlined />, "Users", can(user, P.usersView)),
-        page("/roles", <SafetyCertificateOutlined />, "Roles", can(user, P.rolesManage) || can(user, P.usersAssignRoles)),
-        page("/activity", <HistoryOutlined />, "Activity log", user.isClientAdmin),
-      ],
-    },
   ];
   return sections
     .map((s) => ({ ...s, pages: s.pages.filter((p) => p.show).map(({ path, label, icon }) => ({ path, label, icon })) }))
     .filter((s) => s.pages.length > 0);
-}
-
-/** The page an address is on: the deepest one whose path it starts with ("/" only matches itself). */
-export function pageAt(sections: NavSection[], pathname: string): { section: NavSection; page: NavPage } | undefined {
-  return sections
-    .flatMap((section) => section.pages.map((page) => ({ section, page })))
-    .filter(({ page }) => (page.path === "/" ? pathname === "/" : pathname === page.path || pathname.startsWith(`${page.path}/`)))
-    .sort((a, b) => b.page.path.length - a.page.path.length)[0];
 }

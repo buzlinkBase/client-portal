@@ -32,8 +32,6 @@ import type {
   HeadcountRow,
   LiveToday,
   LiveTrends,
-  InviteUserInput,
-  PermissionInfo,
   AnalyticsBreakdown,
   AnalyticsDay,
   AnalyticsPost,
@@ -41,32 +39,21 @@ import type {
   AnalyticsRatingMonth,
   AnalyticsSite,
   AnalyticsSummary,
-  AuditKind,
-  AuditPage,
   GuardProfile,
   GuardSummary,
   PerformanceCompliance,
   PerformanceCoverage,
   PerformancePunctuality,
   PerformanceResponsiveness,
-  PortalRole,
   PortalSite,
   DeployedPersonnel,
   PostingStatus,
-  PortalUser,
-  RoleInput,
 } from "./types";
 
 const keys = {
-  users: ["users"] as const,
-  roles: ["roles"] as const,
-  permissions: ["permissions"] as const,
   sites: ["sites"] as const,
 };
 
-export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: () => bff<PortalUser[]>("users") });
-export const useRoles = () => useQuery({ queryKey: keys.roles, queryFn: () => bff<PortalRole[]>("roles") });
-export const usePermissionCatalog = () => useQuery({ queryKey: keys.permissions, queryFn: () => bff<PermissionInfo[]>("roles/permissions") });
 export const usePersonnel = (siteId?: string) =>
   useQuery({
     queryKey: ["personnel", siteId],
@@ -138,19 +125,6 @@ export const useCompliance = (filters: AnalyticsFilters) => useAnalyticsSection<
 export const useGuardSummaries = (filters: AnalyticsFilters) => useAnalyticsSection<GuardSummary[]>("guards", filters);
 export const useGuardProfile = (guardId: string, filters: AnalyticsFilters) => useAnalyticsSection<GuardProfile>(`guards/${guardId}`, filters);
 
-export interface AuditFilters {
-  from?: string;
-  to?: string;
-  kind?: AuditKind;
-  search?: string;
-  page: number;
-  pageSize: number;
-}
-
-/** The client's activity log (Client Admins). */
-export const useAuditLog = (filters: AuditFilters) =>
-  useQuery({ queryKey: ["audit", filters], queryFn: () => bff<AuditPage>(`audit${toQuery({ ...filters })}`), placeholderData: (previous) => previous });
-
 /** How far the time logs are final (posted) for a range. */
 export const usePosting = (range: { from: string; to: string }) =>
   useQuery({ queryKey: ["dtr-posting", range], queryFn: () => bff<PostingStatus>(`dtr/posting${toQuery({ ...range })}`), staleTime: 5 * 60_000 });
@@ -205,31 +179,6 @@ export const useCreateManpower = () =>
   );
 
 export const useCancelManpower = () => useAction((id: string) => bff<ManpowerRequest>(`manpower/${id}/cancel`, { method: "POST" }), [["manpower"]]);
-
-export const useInviteUser = () =>
-  useAction((input: InviteUserInput) => bff<PortalUser>("users/invite", { method: "POST", json: input }), [keys.users]);
-
-export const useResendInvite = () => useAction((id: string) => bff(`users/${id}/resend-invite`, { method: "POST" }), [keys.users]);
-export const useRevokeInvite = () => useAction((id: string) => bff(`users/${id}/invite`, { method: "DELETE" }), [keys.users]);
-/** Takes someone who has accepted out of the client (their history here stays). */
-export const useRemoveUser = () => useAction((id: string) => bff(`users/${id}`, { method: "DELETE" }), [keys.users]);
-export const useResetAccess = () => useAction((id: string) => bff(`users/${id}/reset-access`, { method: "POST" }), [keys.users]);
-
-export const useAssignRoles = () =>
-  useAction((v: { id: string; roleIds: string[] }) => bff<PortalUser>(`users/${v.id}/roles`, { method: "PUT", json: { roleIds: v.roleIds } }), [keys.users]);
-
-export const useSetActive = () =>
-  useAction((v: { id: string; active: boolean }) => bff<PortalUser>(`users/${v.id}/active`, { method: "PUT", json: { active: v.active } }), [keys.users]);
-
-export const useSetAdmin = () =>
-  useAction((v: { id: string; isClientAdmin: boolean }) => bff<PortalUser>(`users/${v.id}/admin`, { method: "PUT", json: { isClientAdmin: v.isClientAdmin } }), [
-    keys.users,
-  ]);
-
-export const useCreateRole = () => useAction((input: RoleInput) => bff<PortalRole>("roles", { method: "POST", json: input }), [keys.roles]);
-export const useUpdateRole = () =>
-  useAction((v: { id: string; input: RoleInput }) => bff<PortalRole>(`roles/${v.id}`, { method: "PUT", json: v.input }), [keys.roles, keys.users]);
-export const useDeleteRole = () => useAction((id: string) => bff(`roles/${id}`, { method: "DELETE" }), [keys.roles]);
 
 // ---- live attendance ----
 

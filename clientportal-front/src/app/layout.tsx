@@ -3,7 +3,7 @@ import { Poppins } from "next/font/google";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { Providers } from "@/components/providers";
-import { THEME_COOKIE, themeOf } from "@/lib/theme";
+import { THEME_COOKIE, themeOf } from "@onepunch/client-core/theme/theme";
 import "./globals.css";
 
 // The HRIS's typeface, downloaded at build and served by the portal itself.

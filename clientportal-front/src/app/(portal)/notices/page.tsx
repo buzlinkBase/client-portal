@@ -1,11 +1,8 @@
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { P, can } from "@/lib/permissions";
-import { SESSION_COOKIE, openSession } from "@/server/session";
+import { P } from "@/lib/permissions";
+import { requireUser } from "@/server/page";
 import { NoticesView } from "./notices-view";
 
 export default async function NoticesPage() {
-  const session = await openSession((await cookies()).get(SESSION_COOKIE)?.value);
-  if (!session || !can(session.user, P.noticesView)) redirect("/");
+  await requireUser(P.noticesView);
   return <NoticesView />;
 }

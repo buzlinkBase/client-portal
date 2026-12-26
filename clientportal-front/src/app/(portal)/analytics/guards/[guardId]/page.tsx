@@ -1,14 +1,12 @@
-import { cookies } from "next/headers";
-import { notFound, redirect } from "next/navigation";
-import { P, can } from "@/lib/permissions";
-import { SESSION_COOKIE, openSession } from "@/server/session";
+import { notFound } from "next/navigation";
+import { P } from "@/lib/permissions";
+import { requireUser } from "@/server/page";
 import { GuardView } from "./guard-view";
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function GuardAnalyticsPage({ params }: { params: Promise<{ guardId: string }> }) {
-  const session = await openSession((await cookies()).get(SESSION_COOKIE)?.value);
-  if (!session || !can(session.user, P.timeLogsView)) redirect("/");
+  await requireUser(P.timeLogsView);
   const { guardId } = await params;
   if (!GUID.test(guardId)) notFound();
   return <GuardView guardId={guardId} />;
