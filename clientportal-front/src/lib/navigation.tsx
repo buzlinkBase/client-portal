@@ -4,6 +4,7 @@ import {
   BarChartOutlined,
   ClockCircleOutlined,
   DashboardOutlined,
+  FileDoneOutlined,
   FileProtectOutlined,
   NotificationOutlined,
   SolutionOutlined,
@@ -30,6 +31,7 @@ export function navSections(user: SessionUser): NavSection[] {
       icon: <AppstoreOutlined />,
       pages: [
         page("/time-logs", <ClockCircleOutlined />, "Time logs", can(user, P.timeLogsView)),
+        page("/dtr-verification", <FileDoneOutlined />, "DTR verification", can(user, P.timeLogsView)),
         page("/analytics", <BarChartOutlined />, "Analytics", can(user, P.timeLogsView)),
         page("/personnel", <SolutionOutlined />, "Deployed personnel", can(user, P.timeLogsView)),
         page("/documents", <FileProtectOutlined />, "Guard documents", can(user, P.vaultView)),

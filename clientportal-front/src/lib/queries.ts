@@ -25,7 +25,9 @@ import type {
   NotificationList,
   Notice,
   DtrFilters,
-  DtrFlag,
+  Concern,
+  ConcernKind,
+  Punch,
   DtrPage,
   DtrPeriod,
   PeriodSummary,
@@ -137,8 +139,36 @@ export const usePeriodSummary = (id: string | null) =>
 
 export const useSignOff = () => useAction((id: string) => bff<DtrPeriod>(`dtr-periods/${id}/sign-off`, { method: "POST" }), [["dtr-periods"], ["dtr"], ["dtr-period-summary"]]);
 
-export const useAddFlag = () =>
-  useAction((v: { id: string; comment: string }) => bff<DtrFlag>(`dtr/${v.id}/flags`, { method: "POST", json: { comment: v.comment } }), [["dtr"]]);
+export interface ConcernFilters {
+  from?: string;
+  to?: string;
+  guardId?: string;
+  periodId?: string;
+}
+
+/** Concerns about days of the time logs. Asked for afresh whenever they are opened: the agency may have answered. */
+export const useConcerns = (filters: ConcernFilters) =>
+  useQuery({ queryKey: ["concerns", filters], queryFn: () => bff<Concern[]>(`dtr/concerns${toQuery({ ...filters })}`), staleTime: 0 });
+
+/** The grid marks concerns, the rows carry them and the periods count them. */
+const CONCERN_KEYS = [["concerns"], ["dtr"], ["dtr-periods"]] as const;
+
+export const useRaiseConcern = () =>
+  useAction(
+    (v: { date: string; guardId?: string; periodId?: string; kind: ConcernKind; text: string }) => bff<Concern>("dtr/concerns", { method: "POST", json: v }),
+    CONCERN_KEYS,
+  );
+
+export const useConcernAction = () =>
+  useAction(
+    (v: { id: string; action: "reply" | "close" | "reopen"; text: string }) =>
+      bff<Concern>(`dtr/concerns/${v.id}/${v.action}`, { method: "POST", json: { text: v.text } }),
+    CONCERN_KEYS,
+  );
+
+/** The punches behind one posted time log. */
+export const usePunches = (recordId: string | undefined) =>
+  useQuery({ queryKey: ["dtr-punches", recordId], queryFn: () => bff<Punch[]>(`dtr/${recordId}/punches`), enabled: !!recordId });
 
 export const useGuardRows = () => useQuery({ queryKey: ["vault-guards"], queryFn: () => bff<GuardRow[]>("vault/guards") });
 
@@ -316,6 +346,6 @@ export const useStatement = (range: { from: string; to: string }) =>
 
 // ---- time log grid ----
 
-export const useDtrGrid = (filters: { from: string; to: string; siteId?: string; guard?: string }, enabled: boolean) =>
+export const useDtrGrid = (filters: { from: string; to: string; siteId?: string; guard?: string; periodId?: string }, enabled: boolean) =>
   useQuery({ queryKey: ["dtr", "grid", filters], queryFn: () => bff<DtrGrid>(`dtr/grid${toQuery(filters)}`), enabled });
 

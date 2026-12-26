@@ -55,8 +55,54 @@ export interface DtrAnomaly {
   blocking: boolean;
 }
 
+export type ConcernKind = "Dispute" | "Comment";
+export type ConcernEvent = "Reply" | "Closed" | "Reopened";
+
+export interface ConcernMessage {
+  id: string;
+  event: ConcernEvent;
+  fromClient: boolean;
+  author: string;
+  text: string;
+  at: string;
+}
+
+/** A concern about a guard's day or, with no guard, a whole day of the time logs, with both sides' replies. */
+export interface Concern {
+  id: string;
+  kind: ConcernKind;
+  workDate: string;
+  guardId: string | null;
+  guardName: string;
+  shiftName: string;
+  siteName: string;
+  raisedBy: string;
+  fromClient: boolean;
+  text: string;
+  at: string;
+  resolved: boolean;
+  /** The client spoke last, so an open one waits for the agency. */
+  lastFromClient: boolean;
+  /** The day is signed off: read only. */
+  locked: boolean;
+  messages: ConcernMessage[];
+}
+
+/** A day of the time logs to open: everyone's, or one guard's. */
+export interface DayTarget {
+  day: string;
+  person?: string;
+}
+
+export interface Punch {
+  at: string;
+  kind: string;
+}
+
+/** A concern as a time log carries it; the thread itself is a {@link Concern}. */
 export interface DtrFlag {
   id: string;
+  kind: ConcernKind;
   userName: string;
   comment: string;
   at: string;
@@ -119,6 +165,8 @@ export interface DtrPeriod {
   id: string;
   clientId: string;
   siteId: string | null;
+  /** The deployment type the period covers; null for every type. */
+  deploymentRole: "Regular" | "Augmentation" | null;
   from: string;
   to: string;
   status: "Verified" | "SignedOff";
@@ -130,6 +178,9 @@ export interface DtrPeriod {
   signOffRequired: boolean;
   /** Billable and exportable now: signed off, or verified where sign-off is not required. */
   released: boolean;
+  /** Open disputes on its days: it can't be signed off until they are closed. */
+  openDisputes: number;
+  openComments: number;
 }
 
 export interface PeriodGuardLine {
@@ -166,6 +217,10 @@ export interface DtrFilters {
   flagged?: "true";
   /** "true" keeps rows the checks flagged. */
   anomalous?: "true";
+  /** One guard only. */
+  guardId?: string;
+  /** Only the rows this verified period holds. */
+  periodId?: string;
   page: number;
   pageSize: number;
 }
@@ -850,6 +905,8 @@ export interface DtrGridCell {
   /** AB absent, LV leave, for a day not worked. */
   code: string | null;
   dayType: string;
+  openDisputes: number;
+  openComments: number;
 }
 
 export interface DtrGridRow {
@@ -866,5 +923,7 @@ export interface DtrGrid {
   dates: string[];
   rows: DtrGridRow[];
   dayTotals: number[];
+  /** Per date, the open concerns about the whole day (or a guard with no row for it). */
+  dayConcerns: { openDisputes: number; openComments: number }[];
 }
 

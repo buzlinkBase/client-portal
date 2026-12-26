@@ -235,7 +235,7 @@ function ResponsivenessSection({ filters }: { filters: AnalyticsFilters }) {
           <Line label="Still open" value={data.openComments} warn={data.openComments > 0} />
           <Line label="Average time to resolve" value={amount(data.hoursToResolve, "hrs")} />
         </Measure>
-        <Measure title="Time-log periods" empty={data.periods === 0} emptyText="No periods ending in this range were verified." link="/time-logs">
+        <Measure title="Time-log periods" empty={data.periods === 0} emptyText="No periods ending in this range were verified." link="/dtr-verification">
           <Line label="Verified" value={data.periods} />
           <Line label="Waiting for your sign-off" value={data.awaitingSignOff} warn={data.awaitingSignOff > 0} />
           <Line label="Days from period end to verified" value={amount(data.daysToVerify, "days")} />

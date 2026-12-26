@@ -8,7 +8,6 @@ import { useMemo, type ReactNode } from "react";
 import type { ShellView } from "@onepunch/client-core/types";
 import { ClientShell } from "@onepunch/client-ui/shell/client-shell";
 import { CompanyTheme } from "@onepunch/client-ui/theme/company-theme";
-import { HrisEntry } from "@/components/hris-entry";
 import { NotificationBell } from "@/components/notification-bell";
 import { request } from "@/lib/http";
 import { useLiveConnection } from "@/lib/live";
@@ -19,8 +18,8 @@ import type { SessionUser } from "@/lib/types";
 
 const SIGNATURE_PATH = "/account";
 
-/** The portal inside the frame every client app shares: its own menu, notifications, live updates and the HRIS entry. */
-export function PortalShell({ view, user, hrisUrl, children }: { view: ShellView; user: SessionUser; hrisUrl?: string; children: ReactNode }) {
+/** The portal inside the frame every client app shares: its own menu, notifications, and live updates. */
+export function PortalShell({ view, user, children }: { view: ShellView; user: SessionUser; children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -56,7 +55,6 @@ export function PortalShell({ view, user, hrisUrl, children }: { view: ShellView
         accountItems={can(user, P.invoicesView) ? [{ key: "signature", label: "My signature", href: SIGNATURE_PATH, icon: <EditOutlined /> }] : []}
         title={pathname === SIGNATURE_PATH ? "My signature" : undefined}
         headerExtra={<NotificationBell />}
-        sidebarExtra={hrisUrl ? <HrisEntry userId={user.id} hrisUrl={hrisUrl} /> : null}
       >
         {children}
       </ClientShell>
