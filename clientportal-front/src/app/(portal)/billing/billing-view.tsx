@@ -18,7 +18,10 @@ import { Alert, App, Button, Descriptions, Drawer, Empty, Input, InputNumber, Mo
 import dayjs, { type Dayjs } from "dayjs";
 import { useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/page-header";
+import { PaymentProofs } from "@/components/payment-proofs";
 import { RowAction } from "@/components/row-action";
+import { SignatureDialog } from "@/components/signature-dialog";
+import { SignatureImage } from "@/components/signature-image";
 import { MobileRangePicker } from "@/components/mobile-range-picker";
 import { peso } from "@/lib/format";
 import { P, can } from "@/lib/permissions";
@@ -397,28 +400,18 @@ function BillDrawer({ id, canDownload, onClose }: { id: string | null; canDownlo
  * not approving opens a dispute with the reason the agency sees. Names before theirs on the bill sign first.
  */
 function ApprovalsTab({ rows, canDownload, onView }: { rows: PortalBillSignoff[]; canDownload: boolean; onView: (invoiceId: string) => void }) {
-  const { message, modal } = App.useApp();
+  const { message } = App.useApp();
   const decide = useDecideSignoff();
+  const [approving, setApproving] = useState<PortalBillSignoff | null>(null);
   const [rejecting, setRejecting] = useState<PortalBillSignoff | null>(null);
   const [reason, setReason] = useState("");
   const [amount, setAmount] = useState<number | null>(null);
 
   const fail = (e: unknown) => message.error(e instanceof Error ? e.message : "The request failed.");
 
-  function confirmApprove(row: PortalBillSignoff) {
-    modal.confirm({
-      title: `Approve bill ${row.siNo ?? ""}?`,
-      content: `Your name, ${dayjs().format("MMM D, YYYY h:mm A")} and "Approved digitally" will print under "${row.label}" on this bill.`,
-      okText: "Approve",
-      onOk: async () => {
-        try {
-          await decide.mutateAsync({ id: row.id, approve: true });
-          message.success("Bill approved.");
-        } catch (e) {
-          fail(e);
-        }
-      },
-    });
+  async function approve(row: PortalBillSignoff) {
+    await decide.mutateAsync({ id: row.id, approve: true });
+    message.success("Bill approved.");
   }
 
   async function submitReject() {
@@ -469,7 +462,7 @@ function ApprovalsTab({ rows, canDownload, onView }: { rows: PortalBillSignoff[]
                 {canDownload ? (
                   <RowAction title="PDF" icon={<FilePdfOutlined />} href={fileUrl(`billing/bills/${r.invoiceId}/bill.pdf`)} target="_blank" rel="noopener" />
                 ) : null}
-                <Button type="primary" size="small" icon={<CheckOutlined />} disabled={!r.canDecide} onClick={() => confirmApprove(r)}>
+                <Button type="primary" size="small" icon={<CheckOutlined />} disabled={!r.canDecide} onClick={() => setApproving(r)}>
                   Approve
                 </Button>
                 <Button size="small" danger icon={<CloseOutlined />} disabled={!r.canDecide} onClick={() => setRejecting(r)}>
@@ -480,6 +473,16 @@ function ApprovalsTab({ rows, canDownload, onView }: { rows: PortalBillSignoff[]
           },
         ]}
       />
+      {approving ? (
+        <SignatureDialog
+          title={`Approve bill ${approving.siNo ?? ""}?`}
+          intro={`Your signature will print on this bill above "${approving.name}" (${approving.label}), with the date and time.`}
+          okText="Approve"
+          withoutText={approving.signatureRequired ? undefined : "Approve without a signature"}
+          onConfirm={() => approve(approving)}
+          onClose={() => setApproving(null)}
+        />
+      ) : null}
       <Modal
         open={!!rejecting}
         title={`Dispute bill ${rejecting?.siNo ?? ""}`}
@@ -621,6 +624,11 @@ function SignoffList({ id }: { id: string }) {
                 <Tag color={SIGNOFF[r.status].color}>{SIGNOFF[r.status].label}</Tag>
                 {r.decidedAt ? <div className="text-xs text-gray-500">{dayjs(r.decidedAt).format("MMM D, YYYY h:mm A")}</div> : null}
                 {r.reason ? <div className="text-xs text-gray-500">{r.reason}</div> : null}
+                {r.signature ? (
+                  <div className="mt-1 w-40">
+                    <SignatureImage image={r.signature} name={r.name} />
+                  </div>
+                ) : null}
               </div>
             ),
           },
@@ -638,6 +646,7 @@ function PaymentsTab() {
     return <Alert type="error" showIcon title={payments.error instanceof Error ? payments.error.message : "The payments could not be loaded."} />;
   return (
     <>
+      <PaymentProofs />
       <FitTable<PortalPayment>
         rowKey="id"
         size="small"

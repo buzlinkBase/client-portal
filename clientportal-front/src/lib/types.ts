@@ -730,6 +730,8 @@ export interface GuardProfile {
   places: { siteId: string; siteName: string; postName: string; days: number; coverDays: number }[];
   documents: { title: string; kind: string; number: string | null; expiresOn: string | null; status: "Valid" | "ExpiringSoon" | "Expired" | "NoExpiry" }[];
   ratings: AnalyticsRatingMonth[];
+  /** Days after the last posted one, from the live dashboard: provisional, and kept out of everything above (which is posted days only). */
+  notPosted: GuardDay[] | null;
 }
 
 export interface NotificationList {
@@ -830,6 +832,15 @@ export interface PortalBillSignoff {
   reason: string | null;
   mine: boolean;
   canDecide: boolean;
+  /** The agency's setting: approving needs the person's own signature. */
+  signatureRequired: boolean;
+  /** The signature it was approved with, a PNG as base64; null when approved without one. */
+  signature: string | null;
+}
+
+/** The signed-in person's own signature: a PNG as base64, or null when none is saved. */
+export interface MySignature {
+  image: string | null;
 }
 
 export interface AgingTotals {
@@ -891,6 +902,28 @@ export interface PortalPaymentDetail {
   files: PortalPaymentFile[];
   /** Tax was withheld and the agency has not yet marked the certificate received: the client may add its 2307. */
   canUploadCertificate: boolean;
+}
+
+/** Something the client told the agency it paid. Accounting records the payment or turns the notice down. */
+export interface PaymentProof {
+  id: string;
+  siNo: string | null;
+  amount: number;
+  paidOn: string;
+  referenceNo: string | null;
+  notes: string | null;
+  sentBy: string | null;
+  sentAt: string;
+  state: "Waiting" | "Accepted" | "Rejected";
+  /** Why it was turned down, or the number of the receipt made from it. */
+  decision: string | null;
+  file: { id: string; fileName: string; contentType: string } | null;
+}
+
+export interface PaymentProofs {
+  /** The agency receives proofs of payment through the portal. */
+  canSend: boolean;
+  proofs: PaymentProof[];
 }
 
 export type StatementEntryKind = "Bill" | "DebitMemo" | "Payment" | "CreditMemo";

@@ -8,7 +8,10 @@ import type {
   PortalBill,
   PortalBillDetail,
   PortalBillSignoff,
+  MySignature,
   DisputeMessage,
+  PaymentProof,
+  PaymentProofs,
   PortalPayment,
   PortalPaymentDetail,
   PortalPaymentFile,
@@ -289,6 +292,18 @@ export const useMySignoffs = () => useQuery({ queryKey: [...BILLING_KEY, "signof
 export const useBillSignoffs = (id: string | null) =>
   useQuery({ queryKey: [...BILLING_KEY, "bill-signoffs", id], queryFn: () => bff<PortalBillSignoff[]>(`billing/bills/${id}/signoffs`), enabled: !!id });
 
+const MY_SIGNATURE_KEY = ["my-signature"] as const;
+
+export const useMySignature = () => useQuery({ queryKey: MY_SIGNATURE_KEY, queryFn: () => bff<MySignature>("billing/my-signature") });
+
+export function useSaveMySignature() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (image: string) => bff<MySignature>("billing/my-signature", { method: "PUT", json: { image } }),
+    onSuccess: (saved) => client.setQueryData(MY_SIGNATURE_KEY, saved),
+  });
+}
+
 /** Approves the user's own signature on a bill, or disputes it: the reason, and the amount in question when it names one. */
 export const useDecideSignoff = () =>
   useAction(
@@ -328,6 +343,24 @@ export const useUploadCertificate = () =>
 /** The client takes back a certificate it uploaded. */
 export const useRemoveCertificate = () =>
   useAction((v: { id: string; fileId: string }) => bff<void>(`billing/payments/${v.id}/files/${v.fileId}`, { method: "DELETE" }), [BILLING_KEY]);
+
+export const usePaymentProofs = () => useQuery({ queryKey: [...BILLING_KEY, "payment-proofs"], queryFn: () => bff<PaymentProofs>("billing/payment-proofs") });
+
+/** The client tells the agency it paid, with the deposit slip or transfer receipt. */
+export const useSendPaymentProof = () =>
+  useAction(
+    (v: { invoiceId?: string; amount: number; paidOn: string; referenceNo?: string; notes?: string; file?: File | null }) => {
+      const form = new FormData();
+      if (v.invoiceId) form.append("invoiceId", v.invoiceId);
+      form.append("amount", v.amount.toFixed(2));
+      form.append("paidOn", v.paidOn);
+      if (v.referenceNo) form.append("referenceNo", v.referenceNo);
+      if (v.notes) form.append("notes", v.notes);
+      if (v.file) form.append("file", v.file);
+      return upload<PaymentProof>("/api/upload/payment-proof", form);
+    },
+    [BILLING_KEY],
+  );
 
 export const useStatement = (range: { from: string; to: string }) =>
   useQuery({ queryKey: [...BILLING_KEY, "statement", range], queryFn: () => bff<StatementView>(`billing/statement${toQuery(range)}`) });

@@ -3,8 +3,10 @@
 import { CheckCircleFilled, LockOutlined, MinusCircleOutlined } from "@ant-design/icons";
 import { App, Avatar, Button, Form, Input, Tag } from "antd";
 import { useState } from "react";
+import { MySignatureCard } from "@/components/my-signature-card";
 import { PageHeader } from "@/components/page-header";
 import { auth } from "@/lib/http";
+import { P, can } from "@/lib/permissions";
 import type { SessionUser } from "@/lib/types";
 
 interface PasswordForm {
@@ -55,7 +57,7 @@ export function AccountView({ me, clientName }: { me: SessionUser; clientName: s
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       <section className="cp-card p-4 sm:p-6">
-        <PageHeader title="My account" description="Your details and password." />
+        <PageHeader title="My account" description="Your details, signature and password." />
         <div className="flex items-center gap-4">
           <Avatar size={56} className="bg-primary/15! text-lg font-semibold text-primary!">
             {initialsOf(me.fullName)}
@@ -70,6 +72,8 @@ export function AccountView({ me, clientName }: { me: SessionUser; clientName: s
           </div>
         </div>
       </section>
+
+      {can(me, P.invoicesView) ? <MySignatureCard /> : null}
 
       <section className="cp-card p-4 sm:p-6">
         <h2 className="m-0 mb-1 text-base font-semibold">Change password</h2>
