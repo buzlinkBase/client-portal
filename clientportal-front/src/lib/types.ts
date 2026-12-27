@@ -307,6 +307,15 @@ export interface ManpowerRequest {
   status: ManpowerStatus;
   decisionNote: string | null;
   createdAt: string;
+  siteId: string;
+  position: string | null;
+  armed: boolean;
+  /** Who the company deployed for this request, each person once. */
+  guards: { employeeId: string; name: string; startDate: string; endDate: string | null }[];
+}
+
+export interface ManpowerOptions {
+  positions: string[];
 }
 
 export type ShiftPhase = "Upcoming" | "InProgress" | "Ended";
@@ -927,3 +936,109 @@ export interface DtrGrid {
   dayConcerns: { openDisputes: number; openComments: number }[];
 }
 
+
+export interface PostingShift {
+  id: string;
+  shiftLabel: string;
+  startTime: string | null;
+  endTime: string | null;
+  headcount: number;
+  daysOfWeek: string[];
+  effectiveFrom: string;
+  effectiveTo: string | null;
+}
+
+export interface PostingPost {
+  id: string;
+  code: string;
+  name: string;
+  position: string;
+  armed: boolean;
+  notes: string | null;
+  shifts: PostingShift[];
+}
+
+export interface PostingProperty {
+  id: string;
+  code: string;
+  name: string;
+  /** Retired in Client Admin: listed only while post locations are still on it, and takes no new ones. */
+  retired: boolean;
+  posts: PostingPost[];
+}
+
+export interface PostingPerson {
+  deploymentId: string;
+  employeeNo: string;
+  name: string;
+  role: "Regular" | "Reliever" | "Augmentation";
+  startDate: string;
+  endDate: string | null;
+  propertyId: string | null;
+  postId: string | null;
+}
+
+export interface Posting {
+  properties: PostingProperty[];
+  people: PostingPerson[];
+}
+
+export interface ScheduleDay {
+  date: string;
+  /** Today or later, with the guard on one of your properties. */
+  open: boolean;
+  /** Null: the guard's regular schedule. */
+  shiftName: string | null;
+  fromDeployment: boolean;
+  /** A change waiting for the company; a null shift asks for the day to be cleared. */
+  pending: { requestId: string; shiftName: string | null; mine: boolean } | null;
+}
+
+export interface SchedulePerson {
+  employeeId: string;
+  employeeNo: string;
+  name: string;
+  propertyId: string | null;
+  days: ScheduleDay[];
+}
+
+export interface ScheduleGrid {
+  today: string;
+  noProperties: boolean;
+  properties: { id: string; name: string }[];
+  shifts: { id: string; name: string; startTime: string; endTime: string }[];
+  people: SchedulePerson[];
+}
+
+export interface ScheduleCell {
+  employeeId: string;
+  payrollDate: string;
+  timeShiftId: string | null;
+}
+
+export interface SubmittedSchedule {
+  requestId: string;
+  days: number;
+  replaced: number;
+}
+
+/** A request still waiting, with the days it holds; a null shift asks for the day to be cleared. */
+export interface ScheduleRequestDetail {
+  id: string;
+  note: string | null;
+  cells: (ScheduleCell & { name: string; shiftName: string | null })[];
+}
+
+export interface ScheduleRequest {
+  /** The company's comment on a declined request. */
+  decisionNote: string | null;
+  id: string;
+  status: "ForApproval" | "Approved" | "Declined" | "Withdrawn";
+  note: string | null;
+  createdAt: string;
+  decidedAtUtc: string | null;
+  days: number;
+  people: number;
+  fromDate: string | null;
+  toDate: string | null;
+}

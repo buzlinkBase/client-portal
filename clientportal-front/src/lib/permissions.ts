@@ -9,6 +9,8 @@ export const P = {
   vaultView: "vault:view",
   noticesView: "notices:view",
   ratingsSubmit: "ratings:submit",
+  postingManage: "posting:manage",
+  scheduleManage: "schedule:manage",
   manpowerRequest: "manpower:request",
   invoicesView: "invoices:view",
   invoicesDownload: "invoices:download",

@@ -13,6 +13,8 @@ const ALLOWED_AREAS = new Set([
   "notices",
   "ratings",
   "manpower",
+  "posting",
+  "schedule",
   "notifications",
   "live",
   "analytics",

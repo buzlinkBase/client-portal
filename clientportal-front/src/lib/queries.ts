@@ -20,6 +20,7 @@ import type {
   CompanyProfile,
   GuardDocument,
   GuardRow,
+  ManpowerOptions,
   ManpowerRequest,
   MyRating,
   NotificationList,
@@ -191,20 +192,29 @@ export const useSubmitRating = () =>
 
 export const useManpower = () => useQuery({ queryKey: ["manpower"], queryFn: () => bff<ManpowerRequest[]>("manpower") });
 
-export const useCreateManpower = () =>
+/** The types of guard the request form suggests. */
+export const useManpowerOptions = (enabled: boolean) =>
+  useQuery({ queryKey: ["manpower-options"], queryFn: () => bff<ManpowerOptions>("manpower/options"), enabled });
+
+export interface ManpowerBody {
+  kind: string;
+  fromDate: string;
+  toDate: string;
+  startTime: string | null;
+  endTime: string | null;
+  guardsNeeded: number;
+  permanent: boolean;
+  reason: string;
+  details: string | null;
+  position: string | null;
+  armed: boolean;
+}
+
+/** A new request, or with an id the change of one still waiting. */
+export const useSaveManpower = () =>
   useAction(
-    (v: {
-      kind: string;
-      siteId: string;
-      fromDate: string;
-      toDate: string;
-      startTime: string | null;
-      endTime: string | null;
-      guardsNeeded: number;
-      permanent: boolean;
-      reason: string;
-      details: string | null;
-    }) => bff<ManpowerRequest>("manpower", { method: "POST", json: v }),
+    ({ id, ...body }: ManpowerBody & { id?: string }) =>
+      bff<ManpowerRequest>(id ? `manpower/${id}` : "manpower", { method: id ? "PUT" : "POST", json: body }),
     [["manpower"]],
   );
 
